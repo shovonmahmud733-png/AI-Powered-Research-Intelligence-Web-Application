@@ -2,6 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { Database } from 'node-sqlite3-wasm';
+import {
+  isPostgresConfigured,
+  enqueuePostgresWrite,
+  checkPostgresHealth,
+} from './postgresBridge';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const PRIMARY_DB_PATH = path.join(DATA_DIR, 'research_platform.sqlite');
@@ -10,10 +15,15 @@ const FALLBACK_DB_PATH = path.join(os.tmpdir(), 'research_platform.sqlite');
 export interface DatabaseHealth {
   connected: boolean;
   engine: string;
+  storageMode: 'postgresql' | 'sqlite';
   storagePath: string;
+  sqliteProductionFile: boolean;
   latencyMs: number;
   schemaVersion: string;
   postgresConfigured: boolean;
+  pendingWrites?: number;
+  writeCount?: number;
+  lastWriteError?: string | null;
   error?: string;
 }
 
@@ -302,6 +312,16 @@ const MIGRATIONS: { version: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_notifications_user ON user_notifications(user_id, created_at DESC);
     `,
   },
+  {
+    version: '002_pdf_storage_metadata',
+    sql: `
+      ALTER TABLE papers ADD COLUMN storage_provider TEXT;
+      ALTER TABLE papers ADD COLUMN storage_bucket TEXT;
+      ALTER TABLE papers ADD COLUMN storage_key TEXT;
+      ALTER TABLE papers ADD COLUMN storage_mime_type TEXT;
+      CREATE INDEX IF NOT EXISTS idx_papers_storage_key ON papers(storage_key);
+    `,
+  },
 ];
 
 interface SqliteSingleton {
@@ -314,7 +334,12 @@ const globalForSqlite = globalThis as unknown as {
 };
 
 function resolveDbPath(): string {
-  // Custom override via env variable (useful for tests or container mounts)
+  // When Supabase/PostgreSQL DATABASE_URL is configured, run in-memory cache ONLY (no SQLite disk file!)
+  if (isPostgresConfigured()) {
+    return ':memory:';
+  }
+
+  // Custom override via env variable (useful for tests or local dev)
   if (process.env.SQLITE_DB_PATH) {
     const dir = path.dirname(process.env.SQLITE_DB_PATH);
     if (!fs.existsSync(dir)) {
@@ -393,12 +418,35 @@ export function getSqliteConnection(): SqliteSingleton {
     }
   }
 
+  // Wrap conn.run so every DML mutation automatically replicates to Supabase PostgreSQL when DATABASE_URL is set
+  const rawRun = conn.run.bind(conn);
+  (conn as any).run = (sql: string, params?: any) => {
+    const result = rawRun(sql, params);
+    if (isPostgresConfigured()) {
+      const paramArray = Array.isArray(params) ? params : params !== undefined ? [params] : [];
+      enqueuePostgresWrite(sql, paramArray);
+    }
+    return result;
+  };
+
   globalForSqlite.__rpSqlite = { conn, storagePath };
   return globalForSqlite.__rpSqlite;
 }
 
+export function resetSqliteSingletonForTests() {
+  if (globalForSqlite.__rpSqlite) {
+    try {
+      globalForSqlite.__rpSqlite.conn.close();
+    } catch {
+      // ignore close errors
+    }
+    delete globalForSqlite.__rpSqlite;
+  }
+}
+
 export function checkSqliteHealth(): DatabaseHealth {
   const start = Date.now();
+  const pgConfigured = isPostgresConfigured();
   try {
     const { conn, storagePath } = getSqliteConnection();
     conn.get('SELECT 1 AS ok');
@@ -408,21 +456,50 @@ export function checkSqliteHealth(): DatabaseHealth {
 
     return {
       connected: true,
-      engine: 'SQLite Relational Engine (node-sqlite3-wasm)',
-      storagePath,
+      engine: pgConfigured
+        ? 'PostgreSQL (Supabase) + In-Memory Query Cache'
+        : 'SQLite Relational Engine (node-sqlite3-wasm)',
+      storageMode: pgConfigured ? 'postgresql' : 'sqlite',
+      storagePath: pgConfigured ? 'Supabase PostgreSQL (DATABASE_URL)' : storagePath,
+      sqliteProductionFile: !pgConfigured && storagePath !== ':memory:',
       latencyMs: Date.now() - start,
-      schemaVersion: latest?.version || '001_initial_relational_schema',
-      postgresConfigured: Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0),
+      schemaVersion: latest?.version || '002_pdf_storage_metadata',
+      postgresConfigured: pgConfigured,
     };
   } catch (err: any) {
     return {
       connected: false,
-      engine: 'SQLite Relational Engine (node-sqlite3-wasm)',
+      engine: pgConfigured
+        ? 'PostgreSQL (Supabase)'
+        : 'SQLite Relational Engine (node-sqlite3-wasm)',
+      storageMode: pgConfigured ? 'postgresql' : 'sqlite',
       storagePath: 'unknown',
+      sqliteProductionFile: false,
       latencyMs: Date.now() - start,
       schemaVersion: 'unknown',
-      postgresConfigured: Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0),
+      postgresConfigured: pgConfigured,
       error: err?.message || 'Database connectivity check failed',
     };
   }
+}
+
+export async function checkDatabaseHealthAsync(): Promise<DatabaseHealth> {
+  if (isPostgresConfigured()) {
+    const pgHealth = await checkPostgresHealth();
+    return {
+      connected: pgHealth.connected,
+      engine: pgHealth.engine,
+      storageMode: 'postgresql',
+      storagePath: 'Supabase PostgreSQL (DATABASE_URL)',
+      sqliteProductionFile: false,
+      latencyMs: pgHealth.latencyMs,
+      schemaVersion: pgHealth.schemaVersion,
+      postgresConfigured: true,
+      pendingWrites: pgHealth.pendingWrites,
+      writeCount: pgHealth.writeCount,
+      lastWriteError: pgHealth.lastWriteError,
+      error: pgHealth.error,
+    };
+  }
+  return checkSqliteHealth();
 }

@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  await db.ensureReady();
   const settings = db.getPlatformSettings();
   return NextResponse.json({
     platformName: settings.platformName,

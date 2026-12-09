@@ -227,6 +227,10 @@ export interface Paper {
   retractionDetails?: string;
   pdfFileName?: string;
   pdfFileSize?: number;
+  storageProvider?: 'supabase' | 'local';
+  storageBucket?: string;
+  storageKey?: string;
+  storageMimeType?: string;
   processingStatus: 'uploading' | 'extracting' | 'indexing' | 'analyzing' | 'ready' | 'error';
   isDemo?: boolean;
   createdAt: string;

@@ -49,7 +49,17 @@ import {
   initialChatMessages,
   DEMO_ADMIN_ID,
 } from './seedData';
-import { getSqliteConnection, checkSqliteHealth, DatabaseHealth } from './sqliteEngine';
+import {
+  getSqliteConnection,
+  checkSqliteHealth,
+  checkDatabaseHealthAsync,
+  DatabaseHealth,
+} from './sqliteEngine';
+import {
+  isPostgresConfigured,
+  hydrateSqliteCacheFromPostgres,
+  flushPostgresWrites,
+} from './postgresBridge';
 
 const DEFAULT_SETTINGS_ID = 'singleton_platform_settings';
 
@@ -440,8 +450,42 @@ class DatabaseService {
     }
   }
 
+  /**
+   * Ensures Supabase PostgreSQL migrations and initial hydration have completed
+   * before serving requests in production. Instant no-op in local SQLite mode.
+   */
+  async ensureReady(): Promise<void> {
+    if (!isPostgresConfigured()) {
+      void this.conn;
+      return;
+    }
+    const { conn } = getSqliteConnection();
+    const hadData = await hydrateSqliteCacheFromPostgres(conn);
+    if (!hadData && !this.seeded) {
+      this.seeded = true;
+      this.ensureSeeded(conn);
+      await flushPostgresWrites();
+    } else {
+      this.seeded = true;
+    }
+  }
+
+  /**
+   * Awaits any queued write-through PostgreSQL mutations so HTTP responses
+   * never return before Supabase PostgreSQL has durably committed.
+   */
+  async flushWrites(): Promise<void> {
+    if (isPostgresConfigured()) {
+      await flushPostgresWrites();
+    }
+  }
+
   getDatabaseHealth(): DatabaseHealth {
     return checkSqliteHealth();
+  }
+
+  async getDatabaseHealthAsync(): Promise<DatabaseHealth> {
+    return checkDatabaseHealthAsync();
   }
 
   // =========================================================================
@@ -938,8 +982,8 @@ class DatabaseService {
       createdAt: paper.createdAt || new Date().toISOString(),
     };
     this.conn.run(
-      `INSERT OR REPLACE INTO papers (id, project_id, doi, title, source_provider, is_demo, created_at, payload)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO papers (id, project_id, doi, title, source_provider, is_demo, created_at, payload, storage_provider, storage_bucket, storage_key, storage_mime_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         record.id,
         record.projectId,
@@ -949,6 +993,10 @@ class DatabaseService {
         record.isDemo ? 1 : 0,
         record.createdAt,
         JSON.stringify(record),
+        record.storageProvider || null,
+        record.storageBucket || null,
+        record.storageKey || null,
+        record.storageMimeType || null,
       ]
     );
     return record;
@@ -964,8 +1012,19 @@ class DatabaseService {
       projectId: existing.projectId,
     };
     this.conn.run(
-      `UPDATE papers SET doi = ?, title = ?, source_provider = ?, is_demo = ?, payload = ? WHERE id = ?`,
-      [merged.doi || null, merged.title, merged.sourceProvider || 'upload', merged.isDemo ? 1 : 0, JSON.stringify(merged), id]
+      `UPDATE papers SET doi = ?, title = ?, source_provider = ?, is_demo = ?, payload = ?, storage_provider = ?, storage_bucket = ?, storage_key = ?, storage_mime_type = ? WHERE id = ?`,
+      [
+        merged.doi || null,
+        merged.title,
+        merged.sourceProvider || 'upload',
+        merged.isDemo ? 1 : 0,
+        JSON.stringify(merged),
+        merged.storageProvider || null,
+        merged.storageBucket || null,
+        merged.storageKey || null,
+        merged.storageMimeType || null,
+        id,
+      ]
     );
     return merged;
   }

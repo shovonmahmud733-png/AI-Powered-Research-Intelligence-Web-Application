@@ -5,6 +5,7 @@ import { getSessionUser } from '../../../lib/auth/session';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  await db.ensureReady();
   const url = new URL(req.url);
   const ownedOnly = url.searchParams.get('ownedOnly') === 'true';
 
@@ -42,6 +43,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    await db.ensureReady();
     const user = getSessionUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Authentication required to create a project' }, { status: 401 });
@@ -82,6 +84,7 @@ export async function POST(req: Request) {
       details: newProject.researchField,
     });
 
+    await db.flushWrites();
     return NextResponse.json({ project: newProject }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Failed to create project' }, { status: 500 });

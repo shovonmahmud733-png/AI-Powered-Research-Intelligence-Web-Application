@@ -5,7 +5,8 @@ import { getUploadStorageStatus } from '@/lib/storage/pdfStorage';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const dbHealth = db.getDatabaseHealth();
+  await db.ensureReady();
+  const dbHealth = await db.getDatabaseHealthAsync();
   const uploads = getUploadStorageStatus();
   const host = process.env.RENDER ? 'render' : process.env.VERCEL ? 'vercel' : 'local';
 

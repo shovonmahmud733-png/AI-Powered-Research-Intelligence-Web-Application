@@ -183,13 +183,17 @@ Open `http://localhost:3000` (or `http://localhost:3000/landing`).
 
 Copy [.env.example](.env.example) to `.env.local` and configure values as needed. **Never commit `.env` or real secrets.**
 
-| Variable | Required | Purpose |
+| Variable | Required On | Purpose |
 | --- | --- | --- |
-| `JWT_SECRET` | **Production** | 32+ char secret for signing JWT sessions & password reset tokens |
-| `ADMIN_SEED_EMAIL` | Optional | Initial seeded `ADMIN` email (defaults to local dev admin) |
-| `ADMIN_SEED_PASSWORD` | Optional | Initial seeded `ADMIN` password (change before production deployment) |
-| `SQLITE_DB_PATH` | Optional | Custom filesystem path for embedded SQLite database |
-| `DATABASE_URL` | Optional | PostgreSQL connection string for managed PostgreSQL deployments |
+| `JWT_SECRET` | **Render (Prod)** | 32+ char secret for signing JWT sessions & password reset tokens |
+| `ADMIN_SEED_EMAIL` | Render (Prod) | Initial seeded `ADMIN` email (defaults to `admin@researchos.edu`) |
+| `ADMIN_SEED_PASSWORD` | **Render (Prod)** | Strong password for initial seeded `ADMIN` account |
+| `DATABASE_URL` | **Render (Prod)** | Supabase Free PostgreSQL Pooler URI (IPv4-compatible); disables SQLite disk file in production |
+| `SUPABASE_URL` | **Render (Prod)** | Supabase Project URL (`https://<ref>.supabase.co`) for persistent PDF storage |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Render (Prod)** | Server-side-only Supabase Service Role Key for private PDF bucket access |
+| `SUPABASE_STORAGE_BUCKET` | Render (Prod) | Private Supabase Storage bucket name (defaults to `research-pdfs`) |
+| `CORS_ALLOWED_ORIGINS` | **Render (Prod)** | Comma-separated allowed frontend origins (`https://ai-powered-research-intelligence-we.vercel.app`) |
+| `BACKEND_API_ORIGIN` | **Vercel (Prod)** | Actual Render backend URL (`https://<your-render-service>.onrender.com`) so Vercel proxies `/api/*` and `/health` |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Optional | Enable OpenAI external LLM generation |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Optional | Enable Anthropic Claude external LLM generation |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | Optional | Enable Google Gemini external LLM generation |
@@ -200,8 +204,16 @@ Copy [.env.example](.env.example) to `.env.local` and configure values as needed
 
 ## Database Configuration
 
-- **Default Embedded Engine (Active)**: `src/lib/db/sqliteEngine.ts` runs pure-WASM SQLite (`node-sqlite3-wasm`) with WAL journaling, `busy_timeout`, 23 normalized tables, secondary indexes, transactional cascade deletes, and automatic versioned migrations (`schema_migrations`). On read-only serverless filesystems (such as Vercel), it automatically falls back to `os.tmpdir()/research_platform.sqlite`.
-- **PostgreSQL Production Schema**: `db/migrations/001_postgresql_schema.sql` provides the complete normalized PostgreSQL schema with foreign keys and indexes for deploying against managed PostgreSQL (Neon, Supabase, RDS, Render).
+- **Production (100% Free Tier — Supabase PostgreSQL)**:
+  - When `DATABASE_URL` is configured (Render Free Tier), the backend runs against **Supabase Free PostgreSQL** (`pg.Pool` with SSL) with **no SQLite database file on disk**.
+  - `src/instrumentation.ts` + `src/lib/db/postgresBridge.ts` automatically apply idempotent migrations ([db/migrations/001_postgresql_schema.sql](db/migrations/001_postgresql_schema.sql) and [db/migrations/002_pdf_storage_metadata.sql](db/migrations/002_pdf_storage_metadata.sql)), hydrate the server on boot, and replicate all mutations durably to PostgreSQL.
+  - CLI helpers:
+    - `npm run db:migrate` — Apply PostgreSQL migrations directly to `DATABASE_URL`.
+    - `npm run db:migrate:sqlite-to-pg` — Copy existing local `data/research_platform.sqlite` rows (read-only; preserves local SQLite untouched) into Supabase PostgreSQL.
+- **Persistent PDF Storage (Supabase Storage)**:
+  - Uploaded research PDFs are persisted in a private **Supabase Storage** bucket (`research-pdfs`) under tenant-isolated object keys (`<userId>/<projectId>/<paperId>.pdf`), with storage metadata saved in PostgreSQL (`papers.storage_provider`, `storage_bucket`, `storage_key`) and served through the authenticated `GET /api/papers/[id]/pdf` route.
+- **Local Development & Testing**:
+  - When `DATABASE_URL` and `SUPABASE_URL` are unset, the platform continues using local embedded SQLite (`data/research_platform.sqlite`) and `data/uploads/` seamlessly.
 
 ---
 
@@ -225,23 +237,27 @@ Live interactive preview is available at https://ai-powered-research-intelligenc
 
 ## Deployment Instructions
 
-### Existing Frontend (Vercel) + Dedicated Backend (Render)
+### 100% Free Hosting Architecture: Existing Vercel Frontend + Render Free Backend + Supabase Free
 
-This repository supports running the **existing Vercel frontend** (`https://ai-powered-research-intelligence-we.vercel.app`) connected to a dedicated stateful **Render backend** (`render.yaml`) without creating a duplicate Vercel project or changing the production domain:
+This repository runs your **existing Vercel frontend** (`https://ai-powered-research-intelligence-we.vercel.app`) backed by a **Render Free** Node.js Web Service (`render.yaml`) and **Supabase Free** (PostgreSQL + Private Storage Bucket), with zero persistent disk requirements and zero Render 30-day database expiration:
 
-1. **Deploy the Backend on Render (First)**:
-   - Connect `https://github.com/shovonmahmud733-png/AI-Powered-Research-Intelligence-Web-Application` (`main` branch) to Render using the included [render.yaml](render.yaml) Blueprint (or a Node Web Service).
+1. **Provision Supabase Free (Database + PDF Storage)**:
+   - Create a free project at https://supabase.com.
+   - Copy the **Connection Pooler URI** (IPv4-compatible for Render Free, port `6543` or `5432`) as `DATABASE_URL`.
+   - Create a **private** Storage bucket named `research-pdfs` and copy your `SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY`.
+   - *(Optional)* Run `npm run db:migrate` (or let Render run migrations automatically on startup) and `npm run db:migrate:sqlite-to-pg` if migrating existing local SQLite records.
+2. **Deploy the Backend on Render Free Tier**:
+   - Deploy from `https://github.com/shovonmahmud733-png/AI-Powered-Research-Intelligence-Web-Application` (`main` branch) using [render.yaml](render.yaml) (`plan: free`, zero persistent disk).
    - **Build Command:** `npm ci && npm run build`
    - **Start Command:** `npm run start:render` (binds `0.0.0.0` on Render's `$PORT`)
-   - **Health Check Endpoint:** `GET /health` (and `GET /api/health`) — verifies SQLite/DB connectivity, persistent upload storage, and service uptime.
-   - **Persistent Storage:** Mount a persistent disk at `/var/data` with `SQLITE_DB_PATH=/var/data/research_platform.sqlite` and `UPLOADS_DIR=/var/data/uploads` so database records and uploaded research PDFs survive redeployments (or provision Render PostgreSQL with `db/migrations/001_postgresql_schema.sql`).
-   - **CORS:** `src/proxy.ts` allows `https://ai-powered-research-intelligence-we.vercel.app` (and any origins listed in `CORS_ALLOWED_ORIGINS`) with credentials enabled.
-2. **Connect the Existing Vercel Frontend to Render (Second)**:
+   - **Health Check Endpoint:** `GET /health` (and `GET /api/health`) — verifies live Supabase PostgreSQL connectivity and Supabase Storage configuration.
+   - Set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_SEED_PASSWORD`, and optional AI provider keys in Render's Environment tab.
+3. **Connect the Existing Vercel Frontend to Render**:
    - In your **existing Vercel project** (`https://ai-powered-research-intelligence-we.vercel.app`) → **Settings → Environment Variables**, add:
      - `BACKEND_API_ORIGIN=https://<your-actual-render-service>.onrender.com`
-   - Redeploy the existing Vercel project. `next.config.mjs` automatically proxies `/api/:path*` and `/health` (`beforeFiles` rewrite) from Vercel to Render, keeping `HttpOnly` session cookies same-origin and preserving every frontend route and feature without modifying client code.
-3. **Verify Live Integration**:
-   - Check `https://<your-actual-render-service>.onrender.com/health` (`status: "ok"`, `host: "render"`).
+   - Redeploy the existing Vercel project. `next.config.mjs` proxies `/api/:path*` and `/health` (`beforeFiles` rewrite) directly to Render, keeping `HttpOnly` auth cookies same-origin and preserving every frontend route and feature.
+4. **Verify Live Integration**:
+   - Check `https://<your-actual-render-service>.onrender.com/health` (`status: "ok"`, `host: "render"`, `database.storageMode: "postgresql"`, `uploads.provider: "supabase"`).
    - Check `https://ai-powered-research-intelligence-we.vercel.app/api/platform/status` (`backendHost: "render"`).
    - Run `npm run verify:deploy` after pushes to `main`.
 

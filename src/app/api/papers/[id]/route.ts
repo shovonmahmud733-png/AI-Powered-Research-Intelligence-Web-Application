@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth/session';
+import { deleteUploadedPdf } from '@/lib/storage/pdfStorage';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +71,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    await db.ensureReady();
     const { id } = await params;
     const cleanId = decodeURIComponent(id).trim();
     const paper = db.getPaperById(cleanId);
@@ -81,9 +83,15 @@ export async function DELETE(
           { status: 403 }
         );
       }
+      await deleteUploadedPdf(paper.id, {
+        storageProvider: paper.storageProvider,
+        storageBucket: paper.storageBucket,
+        storageKey: paper.storageKey,
+      });
     }
 
     db.deletePaper(cleanId);
+    await db.flushWrites();
     return NextResponse.json(
       { success: true, deletedId: cleanId },
       {

@@ -9,6 +9,7 @@ export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  await db.ensureReady();
   const { id } = await context.params;
   const paper = db.getPaperById(id);
   if (!paper) {
@@ -23,10 +24,14 @@ export async function GET(
     );
   }
 
-  const pdfBuffer = readUploadedPdf(paper.id);
+  const pdfBuffer = await readUploadedPdf(paper.id, {
+    storageProvider: paper.storageProvider,
+    storageBucket: paper.storageBucket,
+    storageKey: paper.storageKey,
+  });
   if (!pdfBuffer) {
     return NextResponse.json(
-      { error: 'PDF binary is not stored on disk for this paper (demo or external metadata record).' },
+      { error: 'PDF binary is not stored for this paper (demo or external metadata record).' },
       { status: 404 }
     );
   }
@@ -35,7 +40,7 @@ export async function GET(
   return new NextResponse(new Uint8Array(pdfBuffer), {
     status: 200,
     headers: {
-      'Content-Type': 'application/pdf',
+      'Content-Type': paper.storageMimeType || 'application/pdf',
       'Content-Disposition': `inline; filename="${filename}"`,
       'Cache-Control': 'private, max-age=3600',
     },

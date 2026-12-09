@@ -91,8 +91,13 @@ export async function POST(req: Request) {
 
     const paperId = `paper-upload-${Date.now()}`;
 
-    // 2. Persist raw PDF binary to durable upload storage (when writable) & Parse PDF
-    saveUploadedPdf(paperId, buffer);
+    await db.ensureReady();
+    // 2. Persist raw PDF binary to Supabase Storage (or local dev fallback) & Parse PDF
+    const savedPdf = await saveUploadedPdf(paperId, buffer, {
+      userId,
+      projectId,
+      fileName: file.name,
+    });
     const parseResult = await parsePdfBuffer(buffer, paperId);
 
     const cleanTitle =
@@ -124,6 +129,10 @@ export async function POST(req: Request) {
       retractionStatus: 'clean',
       pdfFileName: file.name,
       pdfFileSize: file.size,
+      storageProvider: savedPdf.saved ? savedPdf.provider : undefined,
+      storageBucket: savedPdf.saved ? savedPdf.bucket : undefined,
+      storageKey: savedPdf.saved ? savedPdf.key : undefined,
+      storageMimeType: savedPdf.saved ? savedPdf.mimeType : undefined,
       processingStatus: 'ready',
       createdAt: new Date().toISOString(),
     };
@@ -204,9 +213,17 @@ export async function POST(req: Request) {
       linkSubView: 'papers',
     });
 
+    await db.flushWrites();
+
     return NextResponse.json({
       success: true,
       paper,
+      storage: {
+        saved: savedPdf.saved,
+        provider: savedPdf.provider,
+        bucket: savedPdf.bucket,
+        key: savedPdf.key,
+      },
       chunks: fullChunks,
       chunksExtracted: fullChunks.length,
       totalPages: parseResult.totalPages,

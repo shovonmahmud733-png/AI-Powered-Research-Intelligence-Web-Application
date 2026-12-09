@@ -2,16 +2,12 @@ services:
   - type: web
     name: research-intelligence-backend
     runtime: node
-    plan: starter
+    plan: free
     branch: main
     buildCommand: npm ci && npm run build
     startCommand: npm run start:render
     healthCheckPath: /health
     autoDeploy: true
-    disk:
-      name: research-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
@@ -19,16 +15,20 @@ services:
         value: 0.0.0.0
       - key: CORS_ALLOWED_ORIGINS
         value: https://ai-powered-research-intelligence-we.vercel.app
-      - key: SQLITE_DB_PATH
-        value: /var/data/research_platform.sqlite
-      - key: UPLOADS_DIR
-        value: /var/data/uploads
       - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_SEED_EMAIL
         value: admin@researchos.edu
       - key: ADMIN_SEED_PASSWORD
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: research-pdfs
       - key: OPENAI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY

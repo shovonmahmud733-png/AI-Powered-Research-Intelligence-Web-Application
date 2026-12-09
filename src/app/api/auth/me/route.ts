@@ -11,6 +11,7 @@ import { db } from '../../../../lib/db';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  await db.ensureReady();
   const user = getStrictSessionUser(req);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized: No active academic session' }, { status: 401 });

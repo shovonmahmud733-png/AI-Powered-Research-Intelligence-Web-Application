@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    await db.ensureReady();
     const rate = checkRateLimit(req, {
       keyPrefix: 'auth_login',
       windowMs: 15 * 60 * 1000,
@@ -73,6 +74,7 @@ export async function POST(req: Request) {
       details: `Authenticated as ${user.role}`,
     });
 
+    await db.flushWrites();
     const token = signToken({ userId: updatedUser.id, email: updatedUser.email, role: updatedUser.role });
 
     const response = NextResponse.json({

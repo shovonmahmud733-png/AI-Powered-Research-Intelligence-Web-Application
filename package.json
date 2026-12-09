@@ -10,6 +10,8 @@
     "lint": "eslint",
     "test": "vitest run --fileParallelism=false",
     "security:check-staged": "node scripts/secret-guard.mjs",
+    "db:migrate": "node scripts/migrate-postgres.mjs",
+    "db:migrate:sqlite-to-pg": "node scripts/migrate-sqlite-to-postgres.mjs",
     "verify:deploy": "powershell -ExecutionPolicy Bypass -File scripts/verify-deployment.ps1",
     "sync": "powershell -ExecutionPolicy Bypass -File scripts/sync-and-deploy.ps1"
   },

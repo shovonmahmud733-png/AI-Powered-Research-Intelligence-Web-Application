@@ -6,10 +6,11 @@ import { getAIProvidersStatus } from '@/lib/ai/providerStatus';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  await db.ensureReady();
   const auth = requireAdmin(req);
   if ('error' in auth) return auth.error;
 
-  const dbHealth = db.getDatabaseHealth();
+  const dbHealth = await db.getDatabaseHealthAsync();
   const aiStats = db.getAIStats();
   const recentAIRequests = db.getAIRequestLogs(40);
   const pdfErrors = db.getSystemErrorLogs({ category: 'pdf_processing', limit: 25 });
