@@ -451,7 +451,7 @@ export function checkSqliteHealth(): DatabaseHealth {
     const { conn, storagePath } = getSqliteConnection();
     conn.get('SELECT 1 AS ok');
     const latest = conn.get(
-      'SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1'
+      'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1'
     ) as { version?: string } | null;
 
     return {

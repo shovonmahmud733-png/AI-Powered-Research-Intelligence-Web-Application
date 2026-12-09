@@ -49,7 +49,7 @@ describe('Production SaaS RBAC, Admin Panel, Security, IDOR & Persistence Suite'
       const health = db.getDatabaseHealth();
       expect(health.connected).toBe(true);
       expect(health.engine).toContain('SQLite');
-      expect(health.schemaVersion).toBe('001_initial_relational_schema');
+      expect(health.schemaVersion).toBe('002_pdf_storage_metadata');
     });
   });
 

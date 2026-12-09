@@ -302,8 +302,8 @@ export function isPostgresHydrated(): boolean {
  * Returns true if existing PostgreSQL data was loaded, false if PostgreSQL is empty (needs initial seed).
  */
 export async function hydrateSqliteCacheFromPostgres(sqliteConn: {
-  run: (sql: string, params?: unknown[]) => unknown;
-  exec: (sql: string) => unknown;
+  run: (sql: string, params?: any) => any;
+  exec: (sql: string) => any;
 }): Promise<boolean> {
   const state = getState();
   if (!isPostgresConfigured()) {
@@ -402,7 +402,7 @@ export async function checkPostgresHealth(): Promise<PostgresHealthStatus> {
     let schemaVersion = '001_postgresql_schema';
     try {
       const latest = await pool.query(
-        'SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1'
+        'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1'
       );
       if (latest.rows?.[0]?.version) {
         schemaVersion = String(latest.rows[0].version);
