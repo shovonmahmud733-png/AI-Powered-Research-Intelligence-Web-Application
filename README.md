@@ -1,109 +1,248 @@
-# Research Intelligence Platform
+# AI-Powered Research Intelligence Platform
 
 > **AI should augment the researcher, not replace the researcher.**
 
-A production-grade, evidence-driven **Research Operating System** designed for university students, researchers, academics, and research teams.
+A full-stack, evidence-driven **Academic Research SaaS Operating System** designed for university students, researchers, academics, and research teams—featuring strict multi-tenant user isolation, server-enforced Role-Based Access Control (`USER` & `ADMIN`), persistent relational storage, grounded page-aware PDF RAG, and 20+ structured scientific research modules.
 
 ---
 
-## 🌟 Philosophy & Core Principles
+## Live Demo URL
 
-Unlike generic AI PDF summarizers, this platform is engineered around **epistemic traceability, scientific rigor, cross-paper intelligence, and researcher control**:
-
-1. **No Evidence, No Claim**: Never fabricates citations, DOIs, page numbers, or claims. When evidence is missing, the system explicitly reports: *"No supporting evidence was found in the available sources."*
-2. **Transparent Relevance Signals**: Relevance is broken down into documented factors (task alignment, dataset similarity, model architecture, temporal recency) and flags potential domain mismatches.
-3. **Epistemological Humility**: Research gaps are presented as *potential gaps* and *exploratory hypotheses*, requiring researcher verification.
-4. **Researcher in the Loop**: Editable extracted values in the Literature Matrix, PRISMA-compliant manual screening decisions, and human-first Socratic reasoning tools.
-5. **Multi-LLM & Zero-Key Resilience**: Swappable LLM provider abstraction (OpenAI, Anthropic, Gemini, Groq, Ollama) with a high-fidelity Local Academic Reasoning Engine that executes deterministic vector RAG out-of-the-box without external API keys.
+- **Production Website (Vercel):** https://ai-powered-research-intelligence-we.vercel.app
+- **Landing Page:** https://ai-powered-research-intelligence-we.vercel.app/landing
+- **Workspace Login / Register:** `/login` · `/register` · `/admin`
 
 ---
 
-## 🚀 5-Stage Research Workflow Architecture
+## Project Overview
 
-Capabilities are organized around the canonical scientific workflow:
+Unlike generic PDF chat wrappers, the **AI-Powered Research Intelligence Platform** is engineered around **epistemic traceability, scientific rigor, cross-paper synthesis, and researcher control**:
 
+1. **No Evidence, No Claim**: Never fabricates citations, DOIs, page numbers, or findings. When evidence is absent from indexed manuscripts, the engine explicitly reports insufficient evidence.
+2. **Strict Document & User Isolation**: Single-paper and project-scoped retrieval prevents cross-document contamination and enforces per-user ownership at the server boundary.
+3. **Epistemological Humility**: Research gaps and machine suggestions are explicitly labeled as exploratory candidates requiring researcher verification.
+4. **Multi-LLM & Zero-Key Resilience**: Supports OpenAI, Anthropic, Google Gemini, Groq, and Ollama via server-side environment variables, while shipping with a deterministic **Local Academic Reasoning Engine** (`offline-academic-reasoner-v1`) that executes vector RAG out of the box.
+
+---
+
+## Key Features
+
+Capabilities follow a 5-stage scientific research workflow:
+
+- **Discover**: Live Crossref REST API academic search, DOI metadata lookups, transparent relevance breakdown, personalized research feed, and scholarly trends.
+- **Understand**: Page-aware PDF parsing (`pdf-parse`) with section detection, hybrid lexical + semantic chunk retrieval, "Ask the Paper", and 13-dimension structured paper analysis.
+- **Investigate**: Hierarchical Evidence Engine (`Claim → Evidence → Paper → Section → Page`), Claim Verifier (`Supported`, `Partially Supported`, `Contradicted`, `Insufficient Evidence`), Contradiction Detector, Research Gap Synthesizer, and interactive Research Knowledge Graph.
+- **Build**: Inline-editable Literature Matrix with CSV export, neutral Multi-Paper Comparison, ML Experiment Tracker, and Paper-to-Code reference starter generator (grounded in actual paper analysis and chunks).
+- **Write**: Research Notes, Citation Intelligence (APA 7, IEEE, MLA, Chicago, Harvard, BibTeX, RIS), Missing Citation Detector, PRISMA Systematic Review screening, and Human-First Socratic study tools.
+
+---
+
+## User Panel Features
+
+Accessible from the researcher workspace (`/`) and dedicated auth routes (`/login`, `/register`):
+
+- **Real User Dashboard Metrics**: Database-backed totals for projects, uploaded papers, saved papers, collections, notes, evidence records, and AI conversations.
+- **Academic Profile & Account Settings**: Manage full name, institution/affiliation, field of study, bio, avatar URL, research interests, workspace preferences, granular notification preferences, and secure password changes.
+- **Personal Research Workspace**: Full CRUD for private research projects, PDF manuscript ingestion, personal **Paper Collections**, **Saved/Bookmarked Papers** with notes, and account deletion.
+- **Activity & AI History**: Persisted timeline of uploads, searches, AI conversations, profile updates, and bookmarks, plus one-click resume for previous AI sessions.
+- **In-App Notifications**: Real header notification bell with unread counter, onboarding/upload/security alerts, and mark-all-read support.
+
+---
+
+## Admin Panel Features
+
+Dedicated RBAC-protected console accessible at `/admin` and directly inside the workspace navigation for `ADMIN` accounts (`requireAdmin` enforced on every endpoint):
+
+- **Admin Overview**: Live relational database metrics (total/active/inactive/suspended users, admin count, projects, papers, AI request counts, recent registrations, recent platform activities, audit summary, and database connectivity).
+- **User Management**: Paginated user directory with search, role/status filters, permitted profile editing, activate/deactivate, suspend/restore (immediately invalidates active JWT sessions), role assignment (`USER` ↔ `ADMIN`, protecting against self-demotion and last-admin removal), per-user activity inspection, and confirmed account deletion with cascade cleanup.
+- **Research Content & Moderation**: Platform-level project/paper metadata monitoring and user-submitted content report triage (`reviewed`, `resolved`, `dismissed`) with explicit privacy protection (admins cannot silently browse private PDF chunks or private chat transcripts).
+- **AI & System Monitoring**: Honest provider configuration indicators, real AI request latency/success/failure logs, PDF processing failure logs, API/AI/auth error logs, and transparent `not_configured` indicators for unprovisioned external services.
+- **Platform Settings**: Control public user registration, maintenance mode (blocks non-admin logins with HTTP `503`), max PDF upload size (MB), global workspace announcement banner, and default AI provider preference.
+- **Immutable Audit Logs**: Paginated, filterable trail recording actor, action, target, timestamp, and metadata for every administrative mutation.
+
+---
+
+## AI Capabilities
+
+- **Page-Aware PDF Ingestion**: Extracts text per page, identifies canonical academic sections, chunks content with metadata (`paperId`, `projectId`, `userId`, `pageNumber`, `section`), and logs failures to `system_error_logs`.
+- **Scoped Hybrid Vector RAG**: Strictly filters candidate chunks by active user, project, and (in single-paper mode) selected paper ID before scoring and grounding answers with verbatim quotes and page/section citations.
+- **Multi-Provider Abstraction**: Auto-detects configured external providers (`OpenAI`, `Anthropic`, `Gemini`, `Groq`, `Ollama`) via server-side environment variables and cleanly distinguishes deterministic local reasoning (`offline-academic-reasoner-v1`) from external LLM execution.
+- **Dynamic Paper-Grounded Tools**: `paper-to-code` and Socratic `human-tools` generate outputs directly from each paper's extracted analysis and chunks, honestly reporting when manuscript text or analysis is unavailable.
+- **Real Telemetry**: Every AI execution logs provider, model, latency, and status to `ai_request_logs`.
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+| --- | --- |
+| **Framework & UI** | Next.js `16.3.7` (App Router), React `19.2.8`, TypeScript `5`, Tailwind CSS `v4`, Lucide Icons, `react-markdown` |
+| **Authentication & Security** | `jsonwebtoken` (JWT in `HttpOnly` cookies + Bearer), `bcryptjs`, server-side RBAC (`USER` / `ADMIN`), sliding-window rate limiting |
+| **Database & Persistence** | Embedded SQLite (`node-sqlite3-wasm`, WAL mode, 23 tables, migrations, indexes), PostgreSQL production DDL (`db/migrations/001_postgresql_schema.sql`, `pg` driver) |
+| **PDF & AI Pipeline** | `pdf-parse`, `openai` SDK, custom multi-provider router + deterministic local academic RAG engine |
+| **Testing & Quality** | Vitest `4.1.11` (18 test suites, 227 automated tests), ESLint `9`, TypeScript strict checking |
+| **Hosting & CI** | Vercel (auto-deploy from `main`), GitHub Actions CI |
+
+---
+
+## System Architecture
+
+```text
+[ Next.js 16 App Router Frontend ]
+  ├── /landing           Public academic SaaS landing page
+  ├── /login, /register  Dedicated authentication pages
+  ├── /                  Main Researcher Workspace (20+ research modules + User Panel)
+  └── /admin             RBAC-protected Admin Console (6 governance & monitoring tabs)
+           │
+           ▼
+[ Next.js API Route Layer (45+ Server Routes) ]
+  ├── Auth & RBAC Middleware (JWT verify, account status check, requireAuth / requireAdmin)
+  ├── Rate Limiter & Upload Validator (PDF validation, dynamic size limits)
+  ├── Research & RAG Services (PDF parser, isolated vector retrieval, multi-LLM router)
+  └── Telemetry & Audit Writers (activity_logs, ai_request_logs, system_error_logs, audit_logs)
+           │
+           ▼
+[ Relational Persistence Layer ]
+  ├── Active Runtime: SQLite WAL (node-sqlite3-wasm) with versioned schema_migrations
+  └── Production Schema Ready: PostgreSQL DDL (db/migrations/001_postgresql_schema.sql)
 ```
-           [ 1. DISCOVER ]
-Academic Paper Search · Transparent Relevance Engine · Personalized Feed · Trends
-                  ↓
-          [ 2. UNDERSTAND ]
-Page-Aware PDF Parsing · RAG Vector Grounding · "Ask the Paper" · Structured Schema
-                  ↓
-          [ 3. INVESTIGATE ]
-Evidence Engine · Claim Verifier · Contradictions · Gap Synthesizer · Knowledge Graph
-                  ↓
-            [ 4. BUILD ]
-Literature Matrix · Multi-Paper Comparison · ML Experiment Tracker · Paper-to-Code
-                  ↓
-            [ 5. WRITE ]
-Research Notes · Citation Intelligence (7 Styles) · Missing Citation Detector · PRISMA
+
+---
+
+## Project Structure
+
+```text
+research-platform/
+├── .agents/                  # Persistent Antigravity rules/hooks configuration
+├── .github/workflows/        # Automated CI test & build verification workflow
+├── db/migrations/            # PostgreSQL production schema DDL (001_postgresql_schema.sql)
+├── scripts/                  # GitHub sync, secret-check, and Vercel deployment verification scripts
+├── src/
+│   ├── app/
+│   │   ├── landing/          # Public SaaS landing page
+│   │   ├── login/            # Dedicated login page
+│   │   ├── register/         # Dedicated registration page
+│   │   ├── admin/            # Dedicated Admin Console route
+│   │   ├── api/
+│   │   │   ├── admin/        # RBAC-protected admin APIs (overview, users, content, monitoring, settings, audit-logs)
+│   │   │   ├── auth/         # login, register, me, forgot-password, reset-password
+│   │   │   ├── user/         # activity, collections, saved-papers, notifications
+│   │   │   ├── platform/     # public platform status & announcement banner
+│   │   │   └── ...           # projects, papers, documents, chat, evidence, matrix, gaps, graph, citations, etc.
+│   │   └── page.tsx          # Main workspace shell
+│   ├── components/
+│   │   ├── admin/            # AdminPanel.tsx (6-tab governance console)
+│   │   ├── auth/             # AuthModal.tsx
+│   │   ├── layout/           # Collapsible Sidebar & Header with notifications bell
+│   │   └── modules/          # UserPanel + 20+ research workflow modules
+│   └── lib/
+│       ├── ai/               # Multi-provider LLM router, provider status, RAG grounding
+│       ├── auth/             # JWT session, password hashing, RBAC guards, user sanitization
+│       ├── db/               # sqliteEngine.ts, index.ts (DAL), types.ts, seedData.ts
+│       └── security/         # Sliding-window rate limiter
+├── tests/                    # 18 Vitest suites (227 unit, integration, RAG isolation, E2E & RBAC tests)
+├── AGENTS.md                 # Persistent agent engineering & sync instructions
+├── .env.example              # Safe environment variable template
+└── next.config.mjs           # External package & Vercel WASM tracing config
 ```
 
 ---
 
-## 🛠 Features Implemented
-
-* **User Authentication & Isolation**: User profiles, JWT session management, bcrypt hashing, and project-level isolation.
-* **Academic Paper Search Layer**: Live connection to the **Crossref REST API** (6.5M+ scholarly records), DOI lookups, and curated Indic NLP benchmarks with zero fake papers.
-* **Page-Aware PDF Extraction**: Section detection (`Abstract`, `Introduction`, `Methodology`, `Results`, `Limitations`), paragraph chunking, and OCR fallback alerts.
-* **Hybrid Vector RAG**: TF-IDF lexical + dense semantic similarity vector store with exact page number and section quotes.
-* **Structured Paper Analysis**: Automatic 13-dimension schema extraction (Research Problem, Questions, Contributions, Dataset, Size, Preprocessing, Model, Setup, Metrics, Results, Limitations, Future Work).
-* **Literature Matrix**: Full tabular matrix with inline cell editing, custom column expansion, and CSV export.
-* **Paper Comparison Engine**: Neutral side-by-side dimensional comparisons without declaring arbitrary "winners".
-* **Evidence Engine**: Hierarchical `Claim ↓ Evidence ↓ Paper ↓ Section ↓ Page ↓ Table/Figure` tracking with verification status.
-* **Claim Verification Workflow**: Tests scientific assertions and returns `Supported`, `Partially Supported`, `Contradicted`, or `Insufficient Evidence`.
-* **Cross-Paper Contradiction Detection**: Identifies conflicting findings between studies with explicit disagreement causes (dataset, preprocessing, metrics).
-* **Research Gap Engine**: Cross-paper synthesis identifying repeated limitations, missing datasets, underexplored populations, and language coverage bottlenecks.
-* **Interactive Research Knowledge Graph**: Dynamic SVG/Canvas force graph generated from actual database records (Papers, Authors, Models, Datasets, Gaps) with node inspection.
-* **Citation Intelligence**: Citation generation in **APA 7, IEEE, MLA, Chicago, Harvard, BibTeX, and RIS** with bundle export.
-* **Missing Citation Detector**: Analyzes user draft paragraphs for unreferenced empirical assertions and recommends candidate papers from the library.
-* **Methodology & Reproducibility Analyzer**: Visual pipeline flow and open science checklist (data access, model weights, seeds, code).
-* **ML Experiment Tracker**: Logging hyperparameters, model checkpoints, and metrics comparison linked to literature.
-* **Paper-to-Code**: Generates reference starter implementations prominently marked *AI-generated reference implementation*.
-* **PRISMA Systematic Review**: Multi-stage screening pipeline with criteria matching and full-text review.
-* **Human-First Socratic Tools**: "Challenge my understanding", "Explain methodology", and "Quiz me on this paper".
-
----
-
-## 📦 Quick Start & Local Setup
+## Installation Guide
 
 ### Prerequisites
-* Node.js v20.x or higher
-* npm v10.x or higher
 
-### Installation
+- **Node.js** `v20.x` or higher
+- **npm** `v10.x` or higher
+
+### Local Setup
+
 ```bash
-# Clone the repository
-git clone https://github.com/shovonmahmud733-png/Aura-e-commerce.git
-cd research-platform
+# 1. Clone the repository
+git clone https://github.com/shovonmahmud733-png/AI-Powered-Research-Intelligence-Web-Application.git
+cd AI-Powered-Research-Intelligence-Web-Application
 
-# Install dependencies
+# 2. Install dependencies
 npm install
 
-# Run automated unit, integration, and E2E test suites
+# 3. Configure environment variables (optional for local dev; required for production)
+cp .env.example .env.local
+
+# 4. Run the full automated test suite (18 suites, 227 tests)
 npm test
 
-# Run development server
+# 5. Start the development server
 npm run dev
 ```
 
-Visit `http://localhost:3000` to interact with the platform.
+Open `http://localhost:3000` (or `http://localhost:3000/landing`).
 
 ---
 
-## 🧪 Automated Testing
+## Environment Variables
 
-The platform includes full test coverage across all layers:
+Copy [.env.example](.env.example) to `.env.local` and configure values as needed. **Never commit `.env` or real secrets.**
 
-```bash
-npm test
-```
-
-* **Unit Tests (`tests/unit.test.ts`)**: Citation formatting, transparent relevance calculations, deduplication.
-* **Integration Tests (`tests/integration.test.ts`)**: Vector chunk retrieval, verification agent, missing citation detection.
-* **E2E Workflow Tests (`tests/e2e_workflow.test.ts`)**: Complete end-to-end researcher journey (Auth → Project → Search → RAG → Evidence → Matrix).
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `JWT_SECRET` | **Production** | 32+ char secret for signing JWT sessions & password reset tokens |
+| `ADMIN_SEED_EMAIL` | Optional | Initial seeded `ADMIN` email (defaults to local dev admin) |
+| `ADMIN_SEED_PASSWORD` | Optional | Initial seeded `ADMIN` password (change before production deployment) |
+| `SQLITE_DB_PATH` | Optional | Custom filesystem path for embedded SQLite database |
+| `DATABASE_URL` | Optional | PostgreSQL connection string for managed PostgreSQL deployments |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | Optional | Enable OpenAI external LLM generation |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Optional | Enable Anthropic Claude external LLM generation |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Optional | Enable Google Gemini external LLM generation |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Optional | Enable Groq external LLM generation |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | Optional | Enable local Ollama models |
 
 ---
 
-## 📄 License
-MIT License. Built for the academic and scientific community.
+## Database Configuration
+
+- **Default Embedded Engine (Active)**: `src/lib/db/sqliteEngine.ts` runs pure-WASM SQLite (`node-sqlite3-wasm`) with WAL journaling, `busy_timeout`, 23 normalized tables, secondary indexes, transactional cascade deletes, and automatic versioned migrations (`schema_migrations`). On read-only serverless filesystems (such as Vercel), it automatically falls back to `os.tmpdir()/research_platform.sqlite`.
+- **PostgreSQL Production Schema**: `db/migrations/001_postgresql_schema.sql` provides the complete normalized PostgreSQL schema with foreign keys and indexes for deploying against managed PostgreSQL (Neon, Supabase, RDS, Render).
+
+---
+
+## API Documentation
+
+Detailed API notes are also maintained in [API.md](API.md). Core endpoint groups:
+
+- **Authentication**: `POST /api/auth/register`, `POST /api/auth/login`, `GET/PUT/DELETE /api/auth/me`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`
+- **User Panel**: `GET /api/user/activity`, `GET/POST/PUT/DELETE /api/user/collections`, `GET/POST/DELETE /api/user/saved-papers`, `GET/PATCH /api/user/notifications`
+- **Admin Console (`ADMIN` only)**: `GET /api/admin/overview`, `GET /api/admin/users`, `GET/PATCH/DELETE /api/admin/users/[id]`, `GET/PATCH /api/admin/content`, `GET /api/admin/monitoring`, `GET/PATCH /api/admin/settings`, `GET /api/admin/audit-logs`
+- **Platform & Moderation**: `GET /api/platform/status`, `POST /api/reports`
+- **Research Modules**: `/api/projects`, `/api/papers`, `/api/documents/upload`, `/api/search`, `/api/chat/sessions`, `/api/chat/messages`, `/api/evidence`, `/api/evidence/verify`, `/api/matrix`, `/api/comparison`, `/api/contradictions`, `/api/gaps`, `/api/knowledge-graph`, `/api/experiments`, `/api/notes`, `/api/citations`, `/api/citations/detect`, `/api/systematic-review`, `/api/paper-to-code`, `/api/human-tools`
+
+---
+
+## Screenshots and Demo GIFs
+
+Live interactive preview is available at https://ai-powered-research-intelligence-we.vercel.app. *(Static screenshots/GIFs can be added under `public/screenshots/` and linked here as visual walkthroughs are captured.)*
+
+---
+
+## Deployment Instructions
+
+This repository is connected to **Vercel** for automatic production deployments from the `main` branch:
+
+1. Push verified changes to `origin/main` (or run `npm run sync` / `powershell -File scripts/sync-and-deploy.ps1`).
+2. Vercel automatically builds (`npm run build`) and deploys to `https://ai-powered-research-intelligence-we.vercel.app`.
+3. Configure `JWT_SECRET`, `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, and optional AI provider keys in **Vercel Project Settings → Environment Variables**.
+4. Verify deployment status via `powershell -File scripts/verify-deployment.ps1`.
+
+---
+
+## Future Improvements
+
+- Wire an async PostgreSQL runtime adapter (`pg` Pool) alongside the existing `001_postgresql_schema.sql` schema for durable multi-instance serverless persistence beyond ephemeral `/tmp` storage.
+- Integrate transactional SMTP email delivery (e.g., Resend or Postmark) for automated email verification and password reset emails.
+- Add a background job worker (e.g., Redis/BullMQ or Inngest) for asynchronous batch PDF ingestion and large-corpus embedding jobs.
+- Complete repository-wide ESLint `@typescript-eslint/no-explicit-any` cleanup in legacy modules and tests.
+
+---
+
+## License
+
+MIT License. Built for the academic and scientific research community.

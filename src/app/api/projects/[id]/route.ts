@@ -88,6 +88,12 @@ export async function PUT(
     if (Array.isArray(body.tags)) updates.tags = body.tags;
 
     const updated = db.updateProject(id, updates);
+    db.logActivity({
+      userId: user.id,
+      projectId: id,
+      type: 'project_updated',
+      title: `Updated project "${updated?.title || project.title}"`,
+    });
     return NextResponse.json({ project: updated });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -128,5 +134,10 @@ export async function DELETE(
   if (!success) {
     return NextResponse.json({ error: 'Failed to delete project' }, { status: 500 });
   }
+  db.logActivity({
+    userId: user.id,
+    type: 'project_deleted',
+    title: `Deleted project "${project.title}"`,
+  });
   return NextResponse.json({ success: true, message: 'Project and all associated data deleted successfully' });
 }

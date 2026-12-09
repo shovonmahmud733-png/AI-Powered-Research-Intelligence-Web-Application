@@ -3,6 +3,7 @@ import { db } from '../../../../lib/db';
 import { researchChatEngine } from '../../../../lib/ai/chatEngine';
 import { getSessionUser } from '../../../../lib/auth/session';
 import { ChatMessage } from '../../../../lib/db/types';
+import { checkRateLimit } from '../../../../lib/security/rateLimit';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -27,8 +28,24 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const aiStart = Date.now();
+  let activeUserId: string | undefined;
+  let activeProjectId: string | undefined;
   try {
+    const rate = checkRateLimit(req, {
+      keyPrefix: 'ai_chat_messages',
+      windowMs: 60 * 1000,
+      maxRequests: 40,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `AI request rate limit exceeded. Please wait ${rate.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
     const user = getSessionUser(req);
+    activeUserId = user?.id;
     const body = await req.json();
     const {
       sessionId,
@@ -43,6 +60,7 @@ export async function POST(req: Request) {
       history: clientHistory,
       aiAssistanceEnabled = true,
     } = body;
+    activeProjectId = projectId;
 
     // Input length validation
     if (typeof content === 'string' && content.length > 10000) {
@@ -179,6 +197,27 @@ export async function POST(req: Request) {
       db.updateChatSession(sessionId, sessionUpdates);
     }
 
+    // Log real AI telemetry and user activity
+    db.logAIRequest({
+      userId: user?.id,
+      projectId,
+      provider: result.modelUsed?.includes('offline') ? 'Local Academic Reasoning Engine' : 'External LLM Provider',
+      model: result.modelUsed || 'offline-academic-reasoner-v1',
+      task: 'rag_chat',
+      status: 'success',
+      latencyMs: Date.now() - aiStart,
+    });
+
+    if (user?.id) {
+      db.logActivity({
+        userId: user.id,
+        projectId,
+        type: 'ai_conversation',
+        title: `AI Copilot (${scope === 'paper' ? 'Single Paper' : 'Project'})`,
+        details: String(content).substring(0, 140),
+      });
+    }
+
     return NextResponse.json({
       userMessage,
       assistantMessage,
@@ -189,6 +228,22 @@ export async function POST(req: Request) {
     });
   } catch (err: any) {
     console.error('Chat message processing error:', err);
+    db.logAIRequest({
+      userId: activeUserId,
+      projectId: activeProjectId,
+      provider: 'ResearchChatEngine',
+      model: 'unknown',
+      task: 'rag_chat',
+      status: 'error',
+      errorMessage: err?.message || 'Chat generation failed',
+      latencyMs: Date.now() - aiStart,
+    });
+    db.logSystemError({
+      category: 'ai_error',
+      endpoint: '/api/chat/messages',
+      message: err?.message || 'Chat generation failed',
+      userId: activeUserId,
+    });
     return NextResponse.json({ error: err.message || 'Chat generation failed' }, { status: 500 });
   }
 }
@@ -198,6 +253,17 @@ export async function DELETE(req: Request) {
   const sessionId = url.searchParams.get('sessionId');
   if (!sessionId) {
     return NextResponse.json({ error: 'sessionId is required' }, { status: 400 });
+  }
+
+  const session = db.getChatSessionById(sessionId);
+  if (session) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(session.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to clear messages in this session' },
+        { status: 403 }
+      );
+    }
   }
 
   const success = db.clearChatMessages(sessionId);

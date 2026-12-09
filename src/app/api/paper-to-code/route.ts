@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth/session';
 
 export async function POST(req: Request) {
   try {
@@ -14,87 +15,85 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Paper not found' }, { status: 404 });
     }
 
-    const analysis = db.getAnalysisByPaper(paperId);
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(paper.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: Access denied to generate code for this paper' },
+        { status: 403 }
+      );
+    }
 
-    const modelName = analysis?.model || 'Transformer Backbone';
-    const datasetName = analysis?.dataset || 'Empirical Dataset';
+    const analysis = db.getAnalysisByPaper(paperId);
+    const cleanTitle = paper.title.replace(/^\[DEMO.*?\]\s*/i, '').trim();
+    const modelName = analysis?.model && analysis.model !== 'Not specified' ? analysis.model : 'Model Architecture (Not explicitly extracted)';
+    const datasetName = analysis?.dataset && analysis.dataset !== 'Not specified' ? analysis.dataset : 'Dataset (Configure path manually)';
+    const metricsList = analysis?.evaluationMetrics?.length ? analysis.evaluationMetrics.join(', ') : 'accuracy, macro_f1';
+    const preprocessingList = analysis?.preprocessing?.length ? analysis.preprocessing : ['Standard text/feature normalization'];
+    const trainingSetup = analysis?.trainingSetup || 'Configure learning rate, batch size, and epochs per manuscript';
 
     const starterCode = `# ==============================================================================
-# AI-GENERATED REFERENCE IMPLEMENTATION
-# DISCLAIMER: This is an AI-generated reference starter implementation based on
-# the paper's reported methodology. It is NOT the authors' official code repository.
-# Paper: "${paper.title}" (${paper.publicationYear})
+# AI-GENERATED REFERENCE IMPLEMENTATION (${String(framework).toUpperCase()})
+# DISCLAIMER: Deterministic starter scaffold synthesized from extracted paper
+# metadata and structured analysis. NOT the authors' official code repository.
+# Paper: "${cleanTitle}" (${paper.publicationYear})
+# Extracted Model: ${modelName}
+# Extracted Dataset: ${datasetName}
+# Extracted Metrics: ${metricsList}
 # ==============================================================================
 
 import os
-import torch
-import torch.nn as nn
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, Trainer, TrainingArguments
-from datasets import Dataset
+import json
+from dataclasses import dataclass, field
+from typing import List, Dict, Any
 
-# 1. Hyperparameters & Configuration (Extracted from Methodology Section)
-MODEL_CHECKPOINT = "xlm-roberta-base"
-MAX_LENGTH = 128
-NUM_LABELS = 3  # Positive, Negative, Neutral
-LEARNING_RATE = 2e-5
-BATCH_SIZE = 16
-EPOCHS = 5
+@dataclass
+class ExperimentConfig:
+    paper_id: str = ${JSON.stringify(paper.id)}
+    paper_title: str = ${JSON.stringify(cleanTitle)}
+    model_architecture: str = ${JSON.stringify(modelName)}
+    dataset_name: str = ${JSON.stringify(datasetName)}
+    evaluation_metrics: List[str] = field(default_factory=lambda: ${JSON.stringify(analysis?.evaluationMetrics || ['macro_f1', 'accuracy'])})
+    preprocessing_steps: List[str] = field(default_factory=lambda: ${JSON.stringify(preprocessingList)})
+    training_notes: str = ${JSON.stringify(trainingSetup)}
+    seed: int = 42
+    batch_size: int = 16
+    learning_rate: float = 2e-5
+    epochs: int = 5
 
-print(f"Initializing Reference Pipeline for: ${paper.title}")
-print(f"Target Architecture: {MODEL_CHECKPOINT}")
 
-# 2. Tokenizer with Phonetic Subword Regularization Hook
-class PhoneticRegularizedTokenizer:
-    def __init__(self, model_name: str, subword_dropout: float = 0.1):
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.subword_dropout = subword_dropout
+def preprocess_records(records: List[Dict[str, Any]], config: ExperimentConfig) -> List[Dict[str, Any]]:
+    """Apply manuscript-derived preprocessing pipeline."""
+    # Extracted steps: ${preprocessingList.join(' -> ')}
+    return [r for r in records if r]
 
-    def tokenize_and_encode(self, texts, labels=None):
-        encoding = self.tokenizer(
-            texts,
-            padding=True,
-            truncation=True,
-            max_length=MAX_LENGTH,
-            return_tensors="pt"
-        )
-        if labels is not None:
-            encoding["labels"] = torch.tensor(labels, dtype=torch.long)
-        return encoding
 
-# 3. Model Architecture Setup
-def build_model(num_labels=NUM_LABELS):
-    model = AutoModelForSequenceClassification.from_pretrained(
-        MODEL_CHECKPOINT,
-        num_labels=num_labels
-    )
-    # Freeze bottom embeddings if low-resource fine-tuning
-    return model
+def build_pipeline(config: ExperimentConfig):
+    """Initialize ${framework} model backbone based on extracted architecture."""
+    print(f"[Reference Scaffold] Paper: {config.paper_title}")
+    print(f"[Reference Scaffold] Target Architecture: {config.model_architecture}")
+    print(f"[Reference Scaffold] Target Dataset: {config.dataset_name}")
+    print(f"[Reference Scaffold] Training Notes: {config.training_notes}")
+    return config
 
-# 4. Training Arguments
-training_args = TrainingArguments(
-    output_dir="./results_checkpoint",
-    learning_rate=LEARNING_RATE,
-    per_device_train_batch_size=BATCH_SIZE,
-    per_device_eval_batch_size=BATCH_SIZE,
-    num_train_epochs=EPOCHS,
-    weight_decay=0.01,
-    warmup_ratio=0.1,
-    logging_dir="./logs",
-    evaluation_strategy="epoch",
-    save_strategy="epoch",
-    load_best_model_at_end=True,
-    metric_for_best_model="eval_macro_f1"
-)
 
 if __name__ == "__main__":
-    print("Reference script initialized successfully.")
-    print("To execute with your local dataset, substitute CSC-24 parquet files.")
+    cfg = ExperimentConfig()
+    build_pipeline(cfg)
+    print("Verify all hyperparameters against the original manuscript before execution.")
 `;
 
     return NextResponse.json({
       paperTitle: paper.title,
-      disclaimer: 'AI-generated reference implementation. Not verified authors official code.',
+      disclaimer:
+        'Deterministic AI-generated reference scaffold derived from extracted paper metadata. Not the authors’ official repository.',
+      sourceType: 'deterministic_local_scaffold',
       framework,
+      extractedMetadata: {
+        model: modelName,
+        dataset: datasetName,
+        metrics: analysis?.evaluationMetrics || [],
+        hasStructuredAnalysis: Boolean(analysis),
+      },
       code: starterCode,
     });
   } catch (err: any) {

@@ -331,6 +331,20 @@ describe('QA Suite: Interactive Research Knowledge Graph Explorer', () => {
       const dataA = await resA.json();
 
       const altProjectId = 'proj_analysis_mode_01';
+      if (!db.getUserById('usr_researcher_01')) {
+        db.createUser({
+          id: 'usr_researcher_01',
+          name: 'Test Researcher 01',
+          email: 'researcher01@lab.edu',
+          passwordHash: 'test-hash',
+          role: 'USER',
+          status: 'active',
+          institution: 'Research Lab',
+          fieldOfStudy: 'Computer Science',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
       const tokenB = signToken({ userId: 'usr_researcher_01', email: 'researcher01@lab.edu' });
       const reqB = new Request(`http://localhost:3000/api/knowledge-graph?projectId=${altProjectId}`, {
         headers: { Authorization: `Bearer ${tokenB}` },

@@ -74,6 +74,14 @@ export async function POST(req: Request) {
       updatedAt: new Date().toISOString(),
     });
 
+    db.logActivity({
+      userId: user.id,
+      projectId: newProject.id,
+      type: 'project_created',
+      title: `Created research project "${newProject.title}"`,
+      details: newProject.researchField,
+    });
+
     return NextResponse.json({ project: newProject }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Failed to create project' }, { status: 500 });

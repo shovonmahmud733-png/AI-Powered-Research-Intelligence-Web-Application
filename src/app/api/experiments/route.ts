@@ -71,21 +71,19 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Experiment id is required' }, { status: 400 });
     }
 
-    const existing = db.getExperiments('').find(e => e.id === id);
-    if (existing) {
-      const user = getSessionUser(req);
-      if (!db.isProjectAccessible(existing.projectId, user?.id)) {
-        return NextResponse.json(
-          { error: 'Forbidden: You do not have permission to modify this experiment' },
-          { status: 403 }
-        );
-      }
+    const existing = db.getExperimentById(id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Experiment not found' }, { status: 404 });
+    }
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to modify this experiment' },
+        { status: 403 }
+      );
     }
 
     const updated = db.updateExperiment(id, updates);
-    if (!updated) {
-      return NextResponse.json({ error: 'Experiment not found' }, { status: 404 });
-    }
     return NextResponse.json({ experiment: updated });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -97,6 +95,17 @@ export async function DELETE(req: Request) {
   const id = url.searchParams.get('id');
   if (!id) {
     return NextResponse.json({ error: 'id parameter is required' }, { status: 400 });
+  }
+
+  const existing = db.getExperimentById(id);
+  if (existing) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to delete this experiment' },
+        { status: 403 }
+      );
+    }
   }
 
   const success = db.deleteExperiment(id);

@@ -48,6 +48,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'projectId, topic, paperAId, and paperBId are required' }, { status: 400 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to add contradictions to this project' },
+        { status: 403 }
+      );
+    }
+
     const paperA = db.getPaperById(paperAId);
     const paperB = db.getPaperById(paperBId);
 
@@ -89,11 +97,20 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'id and updates object are required' }, { status: 400 });
     }
 
-    const updated = db.updateContradiction(id, updates);
-    if (!updated) {
+    const existing = db.getContradictionById(id);
+    if (!existing) {
       return NextResponse.json({ error: 'Contradiction not found' }, { status: 404 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to modify this contradiction' },
+        { status: 403 }
+      );
+    }
+
+    const updated = db.updateContradiction(id, updates);
     return NextResponse.json({ contradiction: updated });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -105,6 +122,17 @@ export async function DELETE(req: Request) {
   const id = url.searchParams.get('id');
   if (!id) {
     return NextResponse.json({ error: 'id parameter is required' }, { status: 400 });
+  }
+
+  const existing = db.getContradictionById(id);
+  if (existing) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to delete this contradiction' },
+        { status: 403 }
+      );
+    }
   }
 
   const success = db.deleteContradiction(id);

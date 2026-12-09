@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getStrictSessionUser, comparePassword, hashPassword } from '../../../../lib/auth/session';
+import {
+  getStrictSessionUser,
+  comparePassword,
+  hashPassword,
+  sanitizeUser,
+  getAuthCookieOptions,
+} from '../../../../lib/auth/session';
 import { db } from '../../../../lib/db';
-import { UserPreferences } from '../../../../lib/db/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,18 +16,26 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Unauthorized: No active academic session' }, { status: 401 });
   }
 
-  // Calculate real researcher statistics from actual database records
+  // Calculate real researcher statistics from SQLite database records
   const userProjects = db.getUserProjects(user.id);
   const accessibleProjects = db.getProjects(user.id);
+  const savedPapers = db.getSavedPapers(user.id);
+  const collections = db.getCollections(user.id);
+  const recentConversations = db.getAllChatSessionsForUser(user.id).slice(0, 10);
+  const recentActivities = db.getActivityLogs({ userId: user.id, limit: 15 });
+  const unreadNotifications = db.getUserNotifications(user.id, 20).filter((n) => !n.read).length;
 
   let paperCount = 0;
+  let uploadedPaperCount = 0;
   let evidenceCount = 0;
   let noteCount = 0;
   let experimentCount = 0;
   let gapCount = 0;
 
   for (const proj of accessibleProjects) {
-    paperCount += db.getPapers(proj.id).length;
+    const projPapers = db.getPapers(proj.id);
+    paperCount += projPapers.length;
+    uploadedPaperCount += projPapers.filter((p) => p.sourceProvider === 'upload').length;
     evidenceCount += db.getEvidence(proj.id).length;
     noteCount += db.getNotes(proj.id).length;
     experimentCount += db.getExperiments(proj.id).length;
@@ -31,30 +44,23 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      institution: user.institution,
-      fieldOfStudy: user.fieldOfStudy,
-      avatarUrl: user.avatarUrl,
-      preferences: user.preferences || {
-        theme: 'dark',
-        defaultScope: 'project',
-        autoSaveNotes: true,
-        citationFormat: 'apa',
-        aiAssistanceDefault: true,
-        streamAiResponses: true,
-      },
-      createdAt: user.createdAt,
+      ...sanitizeUser(user),
       stats: {
         ownedProjectsCount: userProjects.length,
         accessibleProjectsCount: accessibleProjects.length,
         paperCount,
+        uploadedPaperCount,
+        savedPapersCount: savedPapers.length,
+        collectionsCount: collections.length,
+        conversationsCount: recentConversations.length,
         evidenceCount,
         noteCount,
         experimentCount,
         gapCount,
+        unreadNotifications,
       },
+      recentConversations,
+      recentActivities,
     },
   });
 }
@@ -67,37 +73,77 @@ export async function PUT(req: Request) {
 
   try {
     const body = await req.json();
-    const { name, institution, fieldOfStudy, avatarUrl, preferences, currentPassword, newPassword } = body;
 
-    const updates: any = {};
+    // Security: strictly prevent privilege escalation or account status tampering
+    if (body.role !== undefined || body.status !== undefined) {
+      return NextResponse.json(
+        { error: 'Forbidden: Users cannot modify their own role or account status.' },
+        { status: 403 }
+      );
+    }
+
+    const {
+      name,
+      institution,
+      fieldOfStudy,
+      researchInterests,
+      bio,
+      avatarUrl,
+      preferences,
+      currentPassword,
+      newPassword,
+    } = body;
+
+    const updates: Record<string, any> = {};
 
     if (name !== undefined) {
-      if (!name || name.trim().length < 2) {
+      if (!name || String(name).trim().length < 2) {
         return NextResponse.json({ error: 'Name must be at least 2 characters' }, { status: 400 });
       }
-      updates.name = name.trim();
+      updates.name = String(name).trim();
     }
 
     if (institution !== undefined) {
-      updates.institution = institution.trim();
+      updates.institution = String(institution).trim();
     }
 
     if (fieldOfStudy !== undefined) {
-      updates.fieldOfStudy = fieldOfStudy.trim();
+      updates.fieldOfStudy = String(fieldOfStudy).trim();
+    }
+
+    if (bio !== undefined) {
+      updates.bio = String(bio).trim().slice(0, 1000);
+    }
+
+    if (researchInterests !== undefined) {
+      if (Array.isArray(researchInterests)) {
+        updates.researchInterests = researchInterests
+          .map((item: unknown) => String(item).trim())
+          .filter(Boolean)
+          .slice(0, 20);
+      }
     }
 
     if (avatarUrl !== undefined) {
-      updates.avatarUrl = avatarUrl.trim();
+      const cleanUrl = String(avatarUrl).trim();
+      if (cleanUrl && !/^https?:\/\//i.test(cleanUrl) && !cleanUrl.startsWith('/')) {
+        return NextResponse.json({ error: 'Avatar URL must be a valid HTTP(S) URL or relative path' }, { status: 400 });
+      }
+      updates.avatarUrl = cleanUrl;
     }
 
-    if (preferences !== undefined && typeof preferences === 'object') {
+    if (preferences !== undefined && typeof preferences === 'object' && preferences !== null) {
       updates.preferences = {
         ...(user.preferences || {}),
         ...preferences,
+        notifications: {
+          ...(user.preferences?.notifications || {}),
+          ...(preferences.notifications || {}),
+        },
       };
     }
 
-    // Handle password change securely
+    let passwordChanged = false;
     if (newPassword) {
       if (!currentPassword) {
         return NextResponse.json(
@@ -106,11 +152,11 @@ export async function PUT(req: Request) {
         );
       }
 
-      if (!comparePassword(currentPassword, user.passwordHash)) {
+      if (!comparePassword(String(currentPassword), user.passwordHash)) {
         return NextResponse.json({ error: 'Current password is incorrect' }, { status: 400 });
       }
 
-      if (newPassword.length < 8) {
+      if (typeof newPassword !== 'string' || newPassword.length < 8) {
         return NextResponse.json(
           { error: 'New password must be at least 8 characters long' },
           { status: 400 }
@@ -118,6 +164,7 @@ export async function PUT(req: Request) {
       }
 
       updates.passwordHash = hashPassword(newPassword);
+      passwordChanged = true;
     }
 
     const updatedUser = db.updateUser(user.id, updates);
@@ -125,21 +172,27 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Failed to update user profile' }, { status: 500 });
     }
 
+    db.logActivity({
+      userId: user.id,
+      type: passwordChanged ? 'password_changed' : 'profile_updated',
+      title: passwordChanged ? 'Updated account password' : 'Updated researcher profile settings',
+    });
+
+    if (passwordChanged) {
+      db.createUserNotification({
+        userId: user.id,
+        type: 'security',
+        title: 'Password Changed',
+        message: 'Your Research Intelligence OS password was updated successfully.',
+      });
+    }
+
     return NextResponse.json({
       success: true,
-      user: {
-        id: updatedUser.id,
-        name: updatedUser.name,
-        email: updatedUser.email,
-        institution: updatedUser.institution,
-        fieldOfStudy: updatedUser.fieldOfStudy,
-        avatarUrl: updatedUser.avatarUrl,
-        preferences: updatedUser.preferences,
-        updatedAt: updatedUser.updatedAt,
-      },
+      user: sanitizeUser(updatedUser),
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Update failed' }, { status: 500 });
+    return NextResponse.json({ error: err?.message || 'Update failed' }, { status: 500 });
   }
 }
 
@@ -156,24 +209,34 @@ export async function DELETE(req: Request) {
     );
   }
 
+  if (user.role === 'ADMIN' && db.countActiveAdmins() <= 1) {
+    return NextResponse.json(
+      { error: 'Cannot delete the sole active platform administrator account' },
+      { status: 400 }
+    );
+  }
+
   const deleted = db.deleteUser(user.id);
   if (!deleted) {
     return NextResponse.json({ error: 'Failed to delete user account' }, { status: 500 });
   }
 
   const response = NextResponse.json({ success: true, message: 'Account successfully deactivated' });
-  response.cookies.delete('auth_token');
+  response.cookies.set('auth_token', '', getAuthCookieOptions(0));
   return response;
 }
 
 export async function POST(req: Request) {
   // Logout
+  const user = getStrictSessionUser(req);
+  if (user) {
+    db.logActivity({
+      userId: user.id,
+      type: 'logout',
+      title: 'Signed out of session',
+    });
+  }
   const response = NextResponse.json({ success: true, message: 'Logged out successfully' });
-  response.cookies.set('auth_token', '', {
-    httpOnly: true,
-    path: '/',
-    maxAge: 0,
-    sameSite: 'lax',
-  });
+  response.cookies.set('auth_token', '', getAuthCookieOptions(0));
   return response;
 }

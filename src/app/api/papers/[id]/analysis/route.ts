@@ -1,12 +1,20 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { extractionAgent } from '@/lib/ai/agents';
+import { getSessionUser } from '@/lib/auth/session';
 
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const paper = db.getPaperById(id);
+  if (paper) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(paper.projectId, user?.id)) {
+      return NextResponse.json({ error: 'Forbidden: Access denied to paper analysis' }, { status: 403 });
+    }
+  }
   const analysis = db.getAnalysisByPaper(id);
   if (!analysis) {
     return NextResponse.json({ error: 'No structured analysis exists yet for this paper' }, { status: 404 });
@@ -25,6 +33,11 @@ export async function POST(
       return NextResponse.json({ error: 'Paper not found' }, { status: 404 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(paper.projectId, user?.id)) {
+      return NextResponse.json({ error: 'Forbidden: Access denied to analyze this paper' }, { status: 403 });
+    }
+
     let chunks = db.getChunksByPaper(id);
     if (chunks.length === 0) {
       chunks = [
@@ -41,6 +54,15 @@ export async function POST(
 
     const analysis = await extractionAgent.extractStructuredAnalysis(id, paper.title, chunks);
     db.saveAnalysis(analysis);
+
+    if (user?.id) {
+      db.logActivity({
+        userId: user.id,
+        projectId: paper.projectId,
+        type: 'analysis_run',
+        title: `Ran 13-dimension analysis on "${paper.title.substring(0, 60)}"`,
+      });
+    }
 
     return NextResponse.json({ analysis });
   } catch (err: any) {

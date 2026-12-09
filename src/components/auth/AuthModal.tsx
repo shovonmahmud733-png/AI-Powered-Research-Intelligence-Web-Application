@@ -55,17 +55,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setSuccessMessage(null);
   };
 
-  const handleQuickDemoLogin = async () => {
+  const handleQuickDemoLogin = async (role: 'USER' | 'ADMIN' = 'USER') => {
     setLoading(true);
     resetForm();
     try {
+      const credentials =
+        role === 'ADMIN'
+          ? { email: 'admin@researchos.edu', password: 'AdminSecure2026!' }
+          : { email: 'sarah.mahmud@university.edu', password: 'Researcher123!' };
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: 'sarah.mahmud@university.edu',
-          password: 'Researcher123!',
-        }),
+        body: JSON.stringify(credentials),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -74,7 +75,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onSuccess(data.user);
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to sign in as demo researcher');
+      setError(err.message || 'Failed to sign in with demo account');
     } finally {
       setLoading(false);
     }
@@ -291,17 +292,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <span className="text-[10px] font-mono text-zinc-400 uppercase">Pre-Loaded</span>
               </div>
               <p className="text-[11px] text-zinc-500 leading-relaxed">
-                Sign in instantly as <strong>Dr. Sarah Mahmud</strong> with pre-indexed Chittagonian NLP research data and verified citations.
+                Sign in instantly as <strong>Dr. Sarah Mahmud (USER)</strong> or <strong>Platform Administrator (ADMIN)</strong> to inspect RBAC workspaces and pre-indexed papers.
               </p>
-              <button
-                type="button"
-                onClick={handleQuickDemoLogin}
-                disabled={loading}
-                className="w-full flex items-center justify-center space-x-2 py-1.5 px-3 rounded-md bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-medium transition-colors cursor-pointer text-xs disabled:opacity-50"
-              >
-                <span>Quick Sign In as Demo Researcher</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('USER')}
+                  disabled={loading}
+                  className="flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded-md bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-medium transition-colors cursor-pointer text-xs disabled:opacity-50"
+                >
+                  <span>Demo User</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('ADMIN')}
+                  disabled={loading}
+                  className="flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 font-medium transition-colors cursor-pointer text-xs disabled:opacity-50"
+                >
+                  <span>Demo Admin</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           )}
 

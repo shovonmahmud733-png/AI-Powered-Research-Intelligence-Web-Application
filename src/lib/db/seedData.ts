@@ -18,7 +18,10 @@ import {
 import bcrypt from 'bcryptjs';
 
 export const DEMO_USER_ID = 'usr_demo_researcher_01';
+export const DEMO_ADMIN_ID = 'usr_platform_admin_01';
 export const DEMO_PROJECT_ID = 'proj_chatgaiya_sentiment_01';
+
+const ADMIN_DEFAULT_PASSWORD = process.env.ADMIN_SEED_PASSWORD || 'AdminSecure2026!';
 
 export const initialUsers: User[] = [
   {
@@ -26,10 +29,30 @@ export const initialUsers: User[] = [
     name: 'Dr. Sarah Mahmud',
     email: 'sarah.mahmud@university.edu',
     passwordHash: bcrypt.hashSync('Researcher123!', 8),
+    role: 'USER',
+    status: 'active',
     institution: 'Department of Computer Science & NLP Lab',
     fieldOfStudy: 'Natural Language Processing & Low-Resource Dialects',
+    researchInterests: ['Low-Resource NLP', 'Multilingual Transformers', 'Sentiment Analysis', 'Dialectology'],
+    bio: 'Lead computational linguist investigating cross-lingual transfer and phonetic subword tokenization for under-resourced Indo-Aryan dialects.',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    createdAt: new Date().toISOString(),
+    emailVerified: true,
+    createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: DEMO_ADMIN_ID,
+    name: 'Platform Administrator',
+    email: process.env.ADMIN_SEED_EMAIL || 'admin@researchos.edu',
+    passwordHash: bcrypt.hashSync(ADMIN_DEFAULT_PASSWORD, 8),
+    role: 'ADMIN',
+    status: 'active',
+    institution: 'Research Intelligence Platform Governance',
+    fieldOfStudy: 'Platform Operations & Research Integrity',
+    researchInterests: ['Scientific Integrity', 'AI Governance', 'Research Infrastructure'],
+    bio: 'System administrator responsible for platform reliability, security governance, and research compliance.',
+    emailVerified: true,
+    createdAt: new Date(Date.now() - 60 * 86400000).toISOString(),
     updatedAt: new Date().toISOString(),
   },
 ];

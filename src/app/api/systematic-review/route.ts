@@ -61,6 +61,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'projectId and paperId are required' }, { status: 400 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(item.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to modify systematic review items in this project' },
+        { status: 403 }
+      );
+    }
+
     const saved = db.saveSystematicReviewItem(item);
     return NextResponse.json({ item: saved });
   } catch (err: any) {

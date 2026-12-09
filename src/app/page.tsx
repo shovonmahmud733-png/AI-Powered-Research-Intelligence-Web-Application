@@ -30,6 +30,7 @@ import { ResearchFeedAndTrends } from '@/components/modules/ResearchFeedAndTrend
 import { ResearchNotesView } from '@/components/modules/ResearchNotesView';
 import { ResearchChatView } from '@/components/modules/ResearchChatView';
 import { UserPanel } from '@/components/modules/UserPanel';
+import { AdminPanel } from '@/components/admin/AdminPanel';
 import { AuthModal } from '@/components/auth/AuthModal';
 
 export default function ResearchWorkspacePage() {
@@ -47,8 +48,10 @@ export default function ResearchWorkspacePage() {
   const [aiAssistanceEnabled, setAiAssistanceEnabled] = useState<boolean>(true);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [userPanelTab, setUserPanelTab] = useState<'workspace' | 'projects' | 'library' | 'preferences'>('workspace');
+  const [userPanelTab, setUserPanelTab] = useState<'workspace' | 'projects' | 'library' | 'collections' | 'activity' | 'preferences'>('workspace');
+  const [announcementBanner, setAnnouncementBanner] = useState<string>('');
 
   // Stats
   const [projectStats, setProjectStats] = useState<any>(null);
@@ -245,6 +248,15 @@ export default function ResearchWorkspacePage() {
   useEffect(() => {
     fetchUser();
     fetchProjects().then(() => setLoading(false));
+    if (typeof window !== 'undefined') {
+      setIsSidebarCollapsed(localStorage.getItem('rp_sidebar_collapsed') === 'true');
+    }
+    fetch('/api/platform/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.announcementBanner) setAnnouncementBanner(d.announcementBanner);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -284,6 +296,13 @@ export default function ResearchWorkspacePage() {
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-[#090d16] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans antialiased transition-colors">
+      {/* Platform Announcement Banner */}
+      {announcementBanner && (
+        <div className="bg-blue-600 text-white text-xs py-1.5 px-4 text-center font-medium">
+          {announcementBanner}
+        </div>
+      )}
+
       {/* Top Header */}
       <Header
         currentProject={currentProject}
@@ -313,12 +332,16 @@ export default function ResearchWorkspacePage() {
           setStage('overview');
           setSubView('user_panel');
         }}
+        onOpenAdminPanel={() => {
+          setStage('admin');
+          setSubView('admin_panel');
+        }}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onLogout={handleLogout}
       />
 
       <div className="flex-1 flex overflow-hidden">
-        {/* Workflow Sidebar */}
+        {/* Collapsible Workflow Sidebar */}
         <Sidebar
           activeStage={stage}
           activeSubView={subView}
@@ -326,10 +349,21 @@ export default function ResearchWorkspacePage() {
             setStage(stg);
             setSubView(sv);
           }}
+          user={user}
           stats={projectStats}
           aiAssistanceEnabled={aiAssistanceEnabled}
           isOpenMobile={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => {
+            setIsSidebarCollapsed((prev) => {
+              const next = !prev;
+              if (typeof window !== 'undefined') {
+                localStorage.setItem('rp_sidebar_collapsed', String(next));
+              }
+              return next;
+            });
+          }}
         />
 
         {/* Main Work Area */}
@@ -386,6 +420,17 @@ export default function ResearchWorkspacePage() {
                 onUserUpdated={(updated) => setUser(updated)}
                 onLogout={handleLogout}
                 initialTab={userPanelTab}
+              />
+            )}
+
+            {/* PLATFORM ADMINISTRATION CONSOLE (RBAC PROTECTED) */}
+            {subView === 'admin_panel' && (
+              <AdminPanel
+                currentUser={user}
+                onExitAdmin={() => {
+                  setStage('overview');
+                  setSubView('overview');
+                }}
               />
             )}
 

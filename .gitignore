@@ -13,16 +13,25 @@
 # testing
 /coverage
 
-# next.js
+# next.js & build artifacts
 /.next/
 /out/
-
-# production
 /build
+/dist
 
-# misc
+# caches & temporary files
+.cache/
+.turbo/
+tmp/
+*.tmp
+*.log
+
+# misc & secrets/credentials
 .DS_Store
 *.pem
+*.key
+*credentials*.json
+*.secret
 
 # debug
 npm-debug.log*
@@ -30,8 +39,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files (keep .env.example committed)
+.env
+.env.*
 !.env.example
 
 # vercel
@@ -40,3 +50,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local SQLite databases
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/*.db
+
+# private uploads & local sensitive user data
+uploads/
+private-uploads/
+data/uploads/

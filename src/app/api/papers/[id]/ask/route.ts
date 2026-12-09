@@ -23,6 +23,13 @@ export async function POST(
       return NextResponse.json({ error: 'Paper not found' }, { status: 404 });
     }
 
+    if (!db.isProjectAccessible(paper.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: Access denied to query this paper' },
+        { status: 403 }
+      );
+    }
+
     const project = db.getProjectById(paper.projectId);
     const userId = user?.id || project?.userId || 'usr_default';
 
@@ -120,6 +127,7 @@ Retrieved Chunks: ${validatedChunks.length} / ${scoredChunks.length} valid
       });
     }
 
+    const aiStart = Date.now();
     const response = await modelRouter.execute({
       task: 'rag_qa',
       prompt: question,
@@ -132,6 +140,28 @@ Retrieved Chunks: ${validatedChunks.length} / ${scoredChunks.length} valid
       },
     });
 
+    db.logAIRequest({
+      userId: user?.id,
+      projectId: paper.projectId,
+      provider: response.provider,
+      model: response.modelUsed,
+      task: 'rag_qa',
+      status: 'success',
+      latencyMs: Date.now() - aiStart,
+      promptTokens: response.usage?.promptTokens,
+      completionTokens: response.usage?.completionTokens,
+    });
+
+    if (user?.id) {
+      db.logActivity({
+        userId: user.id,
+        projectId: paper.projectId,
+        type: 'ai_conversation',
+        title: `Queried "${paper.title.substring(0, 60)}"`,
+        details: question.substring(0, 120),
+      });
+    }
+
     return NextResponse.json({
       question,
       paperId: id,
@@ -142,6 +172,14 @@ Retrieved Chunks: ${validatedChunks.length} / ${scoredChunks.length} valid
       provider: response.provider,
     });
   } catch (err: any) {
+    db.logAIRequest({
+      provider: 'modelRouter',
+      model: 'unknown',
+      task: 'rag_qa',
+      status: 'error',
+      errorMessage: err?.message || 'Paper Q&A failed',
+      latencyMs: 0,
+    });
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

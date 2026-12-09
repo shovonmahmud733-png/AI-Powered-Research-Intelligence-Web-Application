@@ -1,11 +1,24 @@
 import { NextResponse } from 'next/server';
 import { db } from '../../../../lib/db';
 import { signPasswordResetToken } from '../../../../lib/auth/session';
+import { checkRateLimit } from '../../../../lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    const rate = checkRateLimit(req, {
+      keyPrefix: 'auth_forgot_password',
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 10,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many password reset requests. Try again in ${rate.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
     const { email } = await req.json();
 
     if (!email || !String(email).trim()) {

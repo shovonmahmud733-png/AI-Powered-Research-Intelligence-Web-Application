@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ResearchProject, Paper, User, ResearchNote, Evidence } from '@/lib/db/types';
+import {
+  ResearchProject,
+  Paper,
+  User,
+  ResearchNote,
+  Evidence,
+  PaperCollection,
+  ActivityLog,
+  ChatSession,
+} from '@/lib/db/types';
 import { WorkflowStage, SubView } from '@/components/layout/Sidebar';
 import {
   User as UserIcon,
@@ -32,6 +41,10 @@ import {
   Sun,
   Key,
   X,
+  Bookmark,
+  FolderPlus,
+  MessageSquare,
+  Bell,
 } from 'lucide-react';
 
 interface UserPanelProps {
@@ -45,7 +58,7 @@ interface UserPanelProps {
   onRefreshData: () => void;
   onUserUpdated: (user: User) => void;
   onLogout: () => void;
-  initialTab?: 'workspace' | 'projects' | 'library' | 'preferences';
+  initialTab?: 'workspace' | 'projects' | 'library' | 'collections' | 'activity' | 'preferences';
 }
 
 export const UserPanel: React.FC<UserPanelProps> = ({
@@ -61,11 +74,17 @@ export const UserPanel: React.FC<UserPanelProps> = ({
   onLogout,
   initialTab = 'workspace',
 }) => {
-  const [activeTab, setActiveTab] = useState<'workspace' | 'projects' | 'library' | 'preferences'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'workspace' | 'projects' | 'library' | 'collections' | 'activity' | 'preferences'>(initialTab);
 
   // Stats & recent items
   const [notes, setNotes] = useState<ResearchNote[]>([]);
   const [evidenceList, setEvidenceList] = useState<Evidence[]>([]);
+  const [collections, setCollections] = useState<PaperCollection[]>([]);
+  const [savedPapers, setSavedPapers] = useState<any[]>([]);
+  const [activities, setActivities] = useState<ActivityLog[]>([]);
+  const [recentConversations, setRecentConversations] = useState<(ChatSession & { messageCount?: number; projectTitle?: string })[]>([]);
+  const [newCollectionName, setNewCollectionName] = useState('');
+  const [newCollectionDesc, setNewCollectionDesc] = useState('');
   const [loadingData, setLoadingData] = useState(false);
 
   // Edit Project Modal state
@@ -84,6 +103,12 @@ export const UserPanel: React.FC<UserPanelProps> = ({
   const [name, setName] = useState(user?.name || '');
   const [institution, setInstitution] = useState(user?.institution || '');
   const [fieldOfStudy, setFieldOfStudy] = useState(user?.fieldOfStudy || '');
+  const [bio, setBio] = useState(user?.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
+  const [researchInterestsText, setResearchInterestsText] = useState((user?.researchInterests || []).join(', '));
+  const [notifEmailDigests, setNotifEmailDigests] = useState(user?.preferences?.notifications?.emailDigests ?? true);
+  const [notifPaperAlerts, setNotifPaperAlerts] = useState(user?.preferences?.notifications?.paperProcessingAlerts ?? true);
+  const [notifSecurity, setNotifSecurity] = useState(user?.preferences?.notifications?.securityAlerts ?? true);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -100,14 +125,51 @@ export const UserPanel: React.FC<UserPanelProps> = ({
   const [librarySearch, setLibrarySearch] = useState('');
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string>('all');
 
-  // Load user's notes and evidence from the current project or first project
   useEffect(() => {
     if (user) {
       setName(user.name);
-      setInstitution(user.institution);
-      setFieldOfStudy(user.fieldOfStudy);
+      setInstitution(user.institution || '');
+      setFieldOfStudy(user.fieldOfStudy || '');
+      setBio(user.bio || '');
+      setAvatarUrl(user.avatarUrl || '');
+      setResearchInterestsText((user.researchInterests || []).join(', '));
+      setNotifEmailDigests(user.preferences?.notifications?.emailDigests ?? true);
+      setNotifPaperAlerts(user.preferences?.notifications?.paperProcessingAlerts ?? true);
+      setNotifSecurity(user.preferences?.notifications?.securityAlerts ?? true);
     }
   }, [user]);
+
+  const loadUserWorkspaceExtras = async () => {
+    if (!user) return;
+    try {
+      const [colRes, savedRes, actRes, meRes] = await Promise.allSettled([
+        fetch('/api/user/collections', { cache: 'no-store' }),
+        fetch('/api/user/saved-papers', { cache: 'no-store' }),
+        fetch('/api/user/activity?limit=25', { cache: 'no-store' }),
+        fetch('/api/auth/me', { cache: 'no-store' }),
+      ]);
+      if (colRes.status === 'fulfilled' && colRes.value.ok) {
+        const d = await colRes.value.json();
+        setCollections(d.collections || []);
+      }
+      if (savedRes.status === 'fulfilled' && savedRes.value.ok) {
+        const d = await savedRes.value.json();
+        setSavedPapers(d.savedPapers || []);
+      }
+      if (actRes.status === 'fulfilled' && actRes.value.ok) {
+        const d = await actRes.value.json();
+        setActivities(d.activities || []);
+      }
+      if (meRes.status === 'fulfilled' && meRes.value.ok) {
+        const d = await meRes.value.json();
+        setRecentConversations(d.user?.recentConversations || []);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadUserWorkspaceExtras();
+  }, [user?.id]);
 
   useEffect(() => {
     const fetchRecentItems = async () => {
@@ -239,9 +301,20 @@ export const UserPanel: React.FC<UserPanelProps> = ({
         name: name.trim(),
         institution: institution.trim(),
         fieldOfStudy: fieldOfStudy.trim(),
+        bio: bio.trim(),
+        avatarUrl: avatarUrl.trim(),
+        researchInterests: researchInterestsText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
         preferences: {
           defaultScope: prefDefaultScope,
           citationFormat: prefCitationFormat,
+          notifications: {
+            emailDigests: notifEmailDigests,
+            paperProcessingAlerts: notifPaperAlerts,
+            securityAlerts: notifSecurity,
+          },
         },
       };
 
@@ -418,6 +491,30 @@ export const UserPanel: React.FC<UserPanelProps> = ({
         >
           <BookOpen className="w-4 h-4" />
           <span>Accessible Papers ({papers.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('collections')}
+          className={`flex items-center space-x-2 py-3 px-3 border-b-2 transition-all whitespace-nowrap cursor-pointer ${
+            activeTab === 'collections'
+              ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-semibold'
+              : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+          }`}
+        >
+          <Bookmark className="w-4 h-4" />
+          <span>Saved & Collections ({savedPapers.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('activity')}
+          className={`flex items-center space-x-2 py-3 px-3 border-b-2 transition-all whitespace-nowrap cursor-pointer ${
+            activeTab === 'activity'
+              ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-semibold'
+              : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>Activity & AI History ({activities.length})</span>
         </button>
 
         <button
@@ -820,6 +917,31 @@ export const UserPanel: React.FC<UserPanelProps> = ({
 
                   <div className="flex items-center space-x-2 shrink-0">
                     <button
+                      onClick={async () => {
+                        if (!user) return;
+                        const isAlreadySaved = savedPapers.some((sp) => sp.paperId === paper.id);
+                        if (isAlreadySaved) {
+                          await fetch(`/api/user/saved-papers?paperId=${encodeURIComponent(paper.id)}`, {
+                            method: 'DELETE',
+                          });
+                        } else {
+                          await fetch('/api/user/saved-papers', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ paperId: paper.id }),
+                          });
+                        }
+                        loadUserWorkspaceExtras();
+                      }}
+                      className={`px-2.5 py-1 text-xs rounded-lg border font-medium transition-colors cursor-pointer ${
+                        savedPapers.some((sp) => sp.paperId === paper.id)
+                          ? 'border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300'
+                          : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      {savedPapers.some((sp) => sp.paperId === paper.id) ? 'Saved' : 'Save'}
+                    </button>
+                    <button
                       onClick={() => onNavigate('understand', 'analysis', paper.id)}
                       className="px-2.5 py-1 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium transition-colors cursor-pointer"
                     >
@@ -836,6 +958,210 @@ export const UserPanel: React.FC<UserPanelProps> = ({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB: SAVED PAPERS & COLLECTIONS */}
+      {activeTab === 'collections' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Paper Collections */}
+          <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#0c101a] space-y-4">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
+              <FolderPlus className="w-4 h-4 text-blue-500" />
+              <span>Paper Collections ({collections.length})</span>
+            </h3>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newCollectionName.trim()) return;
+                const res = await fetch('/api/user/collections', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    name: newCollectionName.trim(),
+                    description: newCollectionDesc.trim(),
+                    projectId: currentProject?.id,
+                  }),
+                });
+                if (res.ok) {
+                  setNewCollectionName('');
+                  setNewCollectionDesc('');
+                  loadUserWorkspaceExtras();
+                }
+              }}
+              className="flex flex-col sm:flex-row gap-2 text-xs"
+            >
+              <input
+                type="text"
+                value={newCollectionName}
+                onChange={(e) => setNewCollectionName(e.target.value)}
+                placeholder="New collection name..."
+                className="flex-1 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+              >
+                Create
+              </button>
+            </form>
+
+            {collections.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-4 text-center">
+                No collections yet. Create a collection to group related manuscripts.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {collections.map((col) => (
+                  <div
+                    key={col.id}
+                    className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 flex items-center justify-between text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-zinc-900 dark:text-zinc-100">{col.name}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        {col.paperIds.length} papers · Updated {new Date(col.updatedAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        await fetch(`/api/user/collections?id=${encodeURIComponent(col.id)}`, { method: 'DELETE' });
+                        loadUserWorkspaceExtras();
+                      }}
+                      className="p-1.5 text-zinc-400 hover:text-red-500 cursor-pointer"
+                      title="Delete collection"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Saved Papers */}
+          <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#0c101a] space-y-4">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
+              <Bookmark className="w-4 h-4 text-amber-500" />
+              <span>Saved Papers ({savedPapers.length})</span>
+            </h3>
+
+            {savedPapers.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">
+                No saved papers yet. Click &quot;Save&quot; on any paper in your library to bookmark it here.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {savedPapers.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                        {sp.paper?.title || sp.paperId}
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        Saved {new Date(sp.savedAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center space-x-1.5 shrink-0">
+                      <button
+                        onClick={() => onNavigate('understand', 'analysis', sp.paperId)}
+                        className="px-2 py-1 rounded border border-zinc-200 dark:border-zinc-700 text-[11px] cursor-pointer"
+                      >
+                        Open
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await fetch(`/api/user/saved-papers?paperId=${encodeURIComponent(sp.paperId)}`, {
+                            method: 'DELETE',
+                          });
+                          loadUserWorkspaceExtras();
+                        }}
+                        className="p-1 text-zinc-400 hover:text-red-500 cursor-pointer"
+                        title="Remove bookmark"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: ACTIVITY & AI CONVERSATIONS HISTORY */}
+      {activeTab === 'activity' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Recent AI Conversations */}
+          <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#0c101a] space-y-4">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
+              <MessageSquare className="w-4 h-4 text-blue-500" />
+              <span>Recent AI Conversations ({recentConversations.length})</span>
+            </h3>
+            {recentConversations.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">No AI conversations yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {recentConversations.map((sess) => (
+                  <div
+                    key={sess.id}
+                    className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{sess.title}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        {sess.projectTitle || 'Project'} · {sess.messageCount || 0} messages · {sess.scope}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        onSelectProject(sess.projectId);
+                        onNavigate('understand', 'chat', sess.paperId);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      Continue
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Real User Activity Timeline */}
+          <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#0c101a] space-y-4">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
+              <Clock className="w-4 h-4 text-emerald-500" />
+              <span>Research Activity History ({activities.length})</span>
+            </h3>
+            {activities.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">
+                Your uploads, searches, verifications, and AI conversations will appear here.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {activities.map((act) => (
+                  <div
+                    key={act.id}
+                    className="p-2.5 rounded-lg border border-zinc-200/70 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-zinc-900 dark:text-zinc-100">{act.title}</span>
+                      <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                        {new Date(act.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    {act.details && <p className="text-[11px] text-zinc-500 mt-0.5 truncate">{act.details}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -914,6 +1240,67 @@ export const UserPanel: React.FC<UserPanelProps> = ({
                   className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Profile Image URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  value={avatarUrl}
+                  onChange={(e) => setAvatarUrl(e.target.value)}
+                  placeholder="https://example.edu/avatar.jpg"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Research Interests (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={researchInterestsText}
+                  onChange={(e) => setResearchInterestsText(e.target.value)}
+                  placeholder="NLP, Clinical AI, Knowledge Graphs"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Academic Bio
+                </label>
+                <textarea
+                  rows={2}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Short research summary..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Notification Preferences */}
+          <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#0c101a] shadow-xs space-y-3">
+            <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-500 flex items-center space-x-2">
+              <Bell className="w-3.5 h-3.5" />
+              <span>Notification Preferences</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <label className="flex items-center space-x-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                <input type="checkbox" checked={notifPaperAlerts} onChange={(e) => setNotifPaperAlerts(e.target.checked)} />
+                <span>PDF Indexing Alerts</span>
+              </label>
+              <label className="flex items-center space-x-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                <input type="checkbox" checked={notifEmailDigests} onChange={(e) => setNotifEmailDigests(e.target.checked)} />
+                <span>Research Digests</span>
+              </label>
+              <label className="flex items-center space-x-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                <input type="checkbox" checked={notifSecurity} onChange={(e) => setNotifSecurity(e.target.checked)} />
+                <span>Security & Login Alerts</span>
+              </label>
             </div>
           </div>
 

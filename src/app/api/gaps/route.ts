@@ -45,6 +45,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'projectId and title are required' }, { status: 400 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to add research gaps to this project' },
+        { status: 403 }
+      );
+    }
+
     const papers = db.getPapers(projectId);
     const supportingTitles: string[] = (supportingPaperIds || []).map((id: string) => {
       const p = papers.find((paper) => paper.id === id);
@@ -86,10 +94,20 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Gap id is required' }, { status: 400 });
     }
 
-    const updated = db.updateGap(id, { ...updates, updatedAt: new Date().toISOString() });
-    if (!updated) {
+    const existing = db.getGapById(id);
+    if (!existing) {
       return NextResponse.json({ error: 'Research gap record not found' }, { status: 404 });
     }
+
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to modify this research gap' },
+        { status: 403 }
+      );
+    }
+
+    const updated = db.updateGap(id, { ...updates, updatedAt: new Date().toISOString() });
     return NextResponse.json({ gap: updated });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -101,6 +119,17 @@ export async function DELETE(req: Request) {
   const id = url.searchParams.get('id');
   if (!id) {
     return NextResponse.json({ error: 'id parameter is required' }, { status: 400 });
+  }
+
+  const existing = db.getGapById(id);
+  if (existing) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to delete this research gap' },
+        { status: 403 }
+      );
+    }
   }
 
   const success = db.deleteGap(id);

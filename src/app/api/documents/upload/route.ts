@@ -4,9 +4,23 @@ import { parsePdfBuffer } from '@/lib/pdf/parser';
 import { extractionAgent } from '@/lib/ai/agents';
 import { Paper, DocumentChunk } from '@/lib/db/types';
 import { getSessionUser } from '@/lib/auth/session';
+import { checkRateLimit } from '@/lib/security/rateLimit';
 
 export async function POST(req: Request) {
+  let activeUserId: string | undefined;
   try {
+    const rate = checkRateLimit(req, {
+      keyPrefix: 'pdf_upload',
+      windowMs: 10 * 60 * 1000,
+      maxRequests: 25,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Upload rate limit exceeded. Please retry in ${rate.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const projectId = formData.get('projectId') as string | null;
@@ -22,6 +36,7 @@ export async function POST(req: Request) {
 
     const user = getSessionUser(req);
     const userId = user ? user.id : 'usr_demo_researcher_01';
+    activeUserId = userId;
 
     if (!db.isProjectAccessible(projectId, userId)) {
       return NextResponse.json(
@@ -30,21 +45,44 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Validation
+    // 1. Validation against platform settings & PDF type
+    const settings = db.getPlatformSettings();
+    const maxMb = settings.maxUploadSizeMb || 25;
     if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      db.logSystemError({
+        category: 'pdf_processing',
+        endpoint: '/api/documents/upload',
+        message: `Rejected non-PDF upload: ${file.name}`,
+        userId,
+      });
       return NextResponse.json(
         { error: 'Invalid file format. Only academic PDF documents (.pdf) are permitted.' },
         { status: 400 }
       );
     }
 
-    // 20MB limit
-    const MAX_SIZE = 25 * 1024 * 1024;
+    const MAX_SIZE = maxMb * 1024 * 1024;
     if (file.size > MAX_SIZE) {
+      db.logSystemError({
+        category: 'pdf_processing',
+        endpoint: '/api/documents/upload',
+        message: `Rejected oversized PDF (${file.size} bytes > ${maxMb} MB): ${file.name}`,
+        userId,
+      });
       return NextResponse.json(
-        { error: 'File size exceeds maximum permitted limit (25 MB).' },
+        { error: `File size exceeds maximum permitted limit (${maxMb} MB).` },
         { status: 400 }
       );
+    }
+
+    if (file.size === 0) {
+      db.logSystemError({
+        category: 'pdf_processing',
+        endpoint: '/api/documents/upload',
+        message: `Rejected empty PDF file: ${file.name}`,
+        userId,
+      });
+      return NextResponse.json({ error: 'Uploaded PDF file is empty.' }, { status: 400 });
     }
 
     const arrayBuffer = await file.arrayBuffer();
@@ -148,6 +186,22 @@ export async function POST(req: Request) {
       customColumns: {},
     });
 
+    db.logActivity({
+      userId,
+      projectId,
+      type: 'paper_uploaded',
+      title: `Uploaded PDF: ${paper.title.substring(0, 70)}`,
+      details: `${parseResult.totalPages} pages · ${fullChunks.length} indexed chunks`,
+    });
+
+    db.createUserNotification({
+      userId,
+      type: 'success',
+      title: 'Manuscript Indexed',
+      message: `"${paper.title.substring(0, 60)}" extracted (${fullChunks.length} searchable chunks).`,
+      linkSubView: 'papers',
+    });
+
     return NextResponse.json({
       success: true,
       paper,
@@ -158,6 +212,12 @@ export async function POST(req: Request) {
     });
   } catch (err: any) {
     console.error('PDF upload handler error:', err);
+    db.logSystemError({
+      category: 'pdf_processing',
+      endpoint: '/api/documents/upload',
+      message: err?.message || 'PDF processing failed',
+      userId: activeUserId,
+    });
     return NextResponse.json({ error: err.message || 'PDF processing failed' }, { status: 500 });
   }
 }

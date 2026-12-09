@@ -31,6 +31,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'projectId and content are required' }, { status: 400 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to add memory items to this project' },
+        { status: 403 }
+      );
+    }
+
     const newItem: ResearchMemoryItem = {
       id: `mem-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       projectId,
@@ -52,6 +60,17 @@ export async function DELETE(req: Request) {
   const id = url.searchParams.get('id');
   if (!id) {
     return NextResponse.json({ error: 'id parameter is required' }, { status: 400 });
+  }
+
+  const existing = db.getMemoryById(id);
+  if (existing) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existing.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to delete this memory item' },
+        { status: 403 }
+      );
+    }
   }
 
   const success = db.deleteMemory(id);

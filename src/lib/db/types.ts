@@ -1,3 +1,14 @@
+export type UserRole = 'USER' | 'ADMIN';
+export type UserStatus = 'active' | 'inactive' | 'suspended';
+
+export interface NotificationPreferences {
+  emailDigests?: boolean;
+  paperProcessingAlerts?: boolean;
+  aiQuotaAlerts?: boolean;
+  securityAlerts?: boolean;
+  productAnnouncements?: boolean;
+}
+
 export interface UserPreferences {
   theme?: 'dark' | 'light' | 'system';
   defaultScope?: 'project' | 'paper';
@@ -6,6 +17,7 @@ export interface UserPreferences {
   aiAssistanceDefault?: boolean;
   streamAiResponses?: boolean;
   confidenceThreshold?: number;
+  notifications?: NotificationPreferences;
 }
 
 export interface User {
@@ -13,14 +25,163 @@ export interface User {
   name: string;
   email: string;
   passwordHash: string;
+  role: UserRole;
+  status: UserStatus;
   institution: string;
   fieldOfStudy: string;
+  researchInterests?: string[];
+  bio?: string;
   avatarUrl?: string;
+  emailVerified?: boolean;
+  lastLoginAt?: string;
   preferences?: UserPreferences;
   resetToken?: string;
   resetTokenExpires?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type ActivityEventType =
+  | 'register'
+  | 'login'
+  | 'logout'
+  | 'profile_updated'
+  | 'password_changed'
+  | 'project_created'
+  | 'project_updated'
+  | 'project_deleted'
+  | 'paper_uploaded'
+  | 'paper_saved'
+  | 'paper_deleted'
+  | 'research_search'
+  | 'ai_conversation'
+  | 'analysis_run'
+  | 'claim_verified'
+  | 'collection_created'
+  | 'note_created';
+
+export interface ActivityLog {
+  id: string;
+  userId: string;
+  projectId?: string;
+  type: ActivityEventType;
+  title: string;
+  details?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type AuditActionType =
+  | 'user_role_changed'
+  | 'user_suspended'
+  | 'user_restored'
+  | 'user_activated'
+  | 'user_deactivated'
+  | 'user_updated'
+  | 'user_deleted'
+  | 'settings_updated'
+  | 'content_moderated'
+  | 'report_resolved';
+
+export interface AuditLog {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  actorName: string;
+  action: AuditActionType;
+  targetType: 'user' | 'project' | 'paper' | 'report' | 'settings';
+  targetId: string;
+  targetLabel?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AIRequestLog {
+  id: string;
+  userId?: string;
+  projectId?: string;
+  provider: string;
+  model: string;
+  task: string;
+  status: 'success' | 'error';
+  errorCode?: string;
+  errorMessage?: string;
+  latencyMs: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  createdAt: string;
+}
+
+export interface SystemErrorLog {
+  id: string;
+  category: 'pdf_processing' | 'api_error' | 'ai_error' | 'auth_error' | 'db_error';
+  endpoint: string;
+  message: string;
+  userId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface PaperCollection {
+  id: string;
+  userId: string;
+  projectId?: string;
+  name: string;
+  description?: string;
+  color?: string;
+  paperIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedPaperRecord {
+  id: string;
+  userId: string;
+  paperId: string;
+  projectId: string;
+  notes?: string;
+  tags?: string[];
+  savedAt: string;
+}
+
+export interface ContentReport {
+  id: string;
+  reporterId: string;
+  reporterEmail?: string;
+  targetType: 'paper' | 'project' | 'evidence' | 'other';
+  targetId: string;
+  targetTitle?: string;
+  reason: string;
+  status: 'open' | 'under_review' | 'resolved' | 'dismissed';
+  moderatorNote?: string;
+  resolvedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformSettings {
+  id: string;
+  platformName: string;
+  allowRegistration: boolean;
+  maintenanceMode: boolean;
+  requireEmailVerification: boolean;
+  maxUploadSizeMb: number;
+  defaultAiAssistance: boolean;
+  notificationsEnabled: boolean;
+  announcementBanner: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface UserNotification {
+  id: string;
+  userId: string;
+  type: 'info' | 'success' | 'warning' | 'security';
+  title: string;
+  message: string;
+  read: boolean;
+  linkSubView?: string;
+  createdAt: string;
 }
 
 export interface ResearchQuestion {

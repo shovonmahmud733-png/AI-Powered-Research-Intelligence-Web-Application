@@ -1,12 +1,21 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { gapAgent } from '@/lib/ai/agents';
+import { getSessionUser } from '@/lib/auth/session';
 
 export async function POST(req: Request) {
   try {
     const { projectId } = await req.json();
     if (!projectId) {
       return NextResponse.json({ error: 'projectId is required' }, { status: 400 });
+    }
+
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: Access denied to synthesize gaps for this project' },
+        { status: 403 }
+      );
     }
 
     const papers = db.getPapers(projectId);

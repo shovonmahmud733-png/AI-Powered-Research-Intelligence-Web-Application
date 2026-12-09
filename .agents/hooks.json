@@ -1,0 +1,12 @@
+{
+  "github-sync-reminder": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/check-sync-on-stop.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

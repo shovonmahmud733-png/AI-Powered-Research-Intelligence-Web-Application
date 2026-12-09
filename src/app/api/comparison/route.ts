@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '../../../lib/db';
 import { PaperComparisonItem, PaperComparisonSynthesis } from '../../../lib/db/types';
+import { getSessionUser } from '../../../lib/auth/session';
 
 export async function POST(req: Request) {
   try {
@@ -14,11 +15,29 @@ export async function POST(req: Request) {
       );
     }
 
+    const user = getSessionUser(req);
+    if (projectId && !db.isProjectAccessible(projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: Access denied to compare papers in this project' },
+        { status: 403 }
+      );
+    }
+
     // Deduplicate IDs
     const uniqueIds = Array.from(new Set(paperIds));
     const papers = uniqueIds
       .map((id: string) => db.getPaperById(id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+    // Verify user has access to every paper being compared
+    for (const p of papers) {
+      if (!db.isProjectAccessible(p.projectId, user?.id)) {
+        return NextResponse.json(
+          { error: 'Forbidden: One or more requested papers belong to a private project' },
+          { status: 403 }
+        );
+      }
+    }
 
     if (papers.length < 2) {
       return NextResponse.json(

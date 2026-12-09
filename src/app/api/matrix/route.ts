@@ -112,9 +112,11 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Row id is required' }, { status: 400 });
     }
 
-    if (row.projectId) {
+    const existingRow = db.getMatrixRowById(row.id);
+    const targetProjectId = existingRow?.projectId || row.projectId;
+    if (targetProjectId) {
       const user = getSessionUser(req);
-      if (!db.isProjectAccessible(row.projectId, user?.id)) {
+      if (!db.isProjectAccessible(targetProjectId, user?.id)) {
         return NextResponse.json(
           { error: 'Forbidden: You do not have permission to update matrix rows in this project' },
           { status: 403 }
@@ -122,7 +124,7 @@ export async function PUT(req: Request) {
       }
     }
 
-    const saved = db.saveMatrixRow(row);
+    const saved = db.saveMatrixRow({ ...row, projectId: targetProjectId || row.projectId });
     return NextResponse.json({ row: saved });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -134,6 +136,17 @@ export async function DELETE(req: Request) {
   const id = url.searchParams.get('id');
   if (!id) {
     return NextResponse.json({ error: 'id parameter is required' }, { status: 400 });
+  }
+
+  const existingRow = db.getMatrixRowById(id);
+  if (existingRow) {
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(existingRow.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: You do not have permission to delete matrix rows in this project' },
+        { status: 403 }
+      );
+    }
   }
 
   const success = db.deleteMatrixRow(id);

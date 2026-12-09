@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth/session';
 
 export async function POST(req: Request) {
   try {
@@ -14,81 +15,134 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Paper not found' }, { status: 404 });
     }
 
+    const user = getSessionUser(req);
+    if (!db.isProjectAccessible(paper.projectId, user?.id)) {
+      return NextResponse.json(
+        { error: 'Forbidden: Access denied to run inquiry tools on this paper' },
+        { status: 403 }
+      );
+    }
+
     const analysis = db.getAnalysisByPaper(paperId);
     const chunks = db.getChunksByPaper(paperId);
+    const cleanTitle = paper.title.replace(/^\[DEMO.*?\]\s*/i, '').trim();
 
     if (mode === 'challenge') {
-      const counterpoint = `### Critical Counter-Perspective
-While your hypothesis asserts: *" ${userArgument || 'the proposed approach is generalizable'} "*, consideration of the empirical constraints in ${paper.title} reveals key counter-arguments:
+      const limitations = analysis?.limitations?.length
+        ? analysis.limitations
+        : ['Generalizability beyond the reported experimental dataset has not been independently validated.'];
+      const dataset = analysis?.dataset || 'the reported study corpus';
+      const model = analysis?.model || 'the proposed methodology';
 
-1. **Orthographic Sensitivity**: Dialectal orthography exhibits substantial spelling drift across phonetic communities that static subword segmenters fail to capture.
-2. **Evaluation Distributional Shift**: The reported metrics were measured strictly on social media short-text commentary; transfer to spoken colloquial or formal broadcast formats remains unverified.
-3. **Annotator Agreement Disparity**: Subjectivity in dialectal sentiment (kappa 0.46 among non-natives) introduces label noise that may inflate or distort reported model superiority.`;
+      const limitationPoints = limitations
+        .slice(0, 3)
+        .map((lim, idx) => `${idx + 1}. **Extracted Study Constraint**: ${lim}`)
+        .join('\n');
+
+      const counterpoint = `### Critical Counter-Perspective (Grounded in Extracted Paper Metadata)
+*Source: Deterministic local critique based on "${cleanTitle}" (${paper.publicationYear}).*
+
+While your hypothesis asserts: *"${userArgument || 'the proposed approach is broadly generalizable'}"*, examine these paper-specific boundaries:
+
+${limitationPoints}
+
+**Methodological Stress-Test Questions:**
+- Does **${model}** maintain performance if evaluated outside **${dataset}**?
+- Are baseline comparisons controlled for identical preprocessing, hyperparameter tuning budgets, and train/test splits?
+- Which confounding variables in the indexed text (${chunks.length} searchable chunks) could explain the observed variance?`;
 
       return NextResponse.json({
         mode,
         paperTitle: paper.title,
+        sourceType: 'deterministic_local_analysis',
         output: counterpoint,
       });
     }
 
     if (mode === 'quiz') {
+      const problem =
+        analysis?.researchProblem ||
+        (paper.abstract ? paper.abstract.slice(0, 140) : 'Evaluating empirical methodology reported in the paper');
+      const primaryMetric = analysis?.evaluationMetrics?.[0] || 'Primary evaluation metric reported in the Results section';
+      const primaryLimitation =
+        analysis?.limitations?.[0] || 'Domain and dataset generalization constraints noted by the authors';
+      const primaryModel = analysis?.model || 'Primary model architecture examined in the paper';
+
       const quiz = [
         {
-          question: `What primary challenge does "${paper.title.replace(/^\[DEMO.*?\]\s*/i, '')}" aim to overcome?`,
+          question: `What core research problem or focus is examined in "${cleanTitle}"?`,
           options: [
-            'Vocabulary fragmentation and out-of-vocabulary degradation in dialectal NLP',
-            'Excessive GPU inference memory in vision transformers',
-            'Lack of English translation dictionaries',
-            'Unsupervised speech synthesis latency',
+            problem.length > 120 ? problem.slice(0, 117) + '...' : problem,
+            'Unrelated hardware circuit synthesis for aerospace telemetry',
+            'Purely theoretical algebraic topology without empirical evaluation',
+            'Manual print typesetting standards for archival manuscripts',
           ],
           correctIndex: 0,
-          explanation: 'The paper specifically focuses on subword tokenizer fragmentation in low-resource dialectal sentiment classification.',
+          explanation: `Derived from the paper's structured problem statement / abstract: ${problem}`,
         },
         {
-          question: 'Which evaluation metric was prioritized to address class imbalance in dialect commentary?',
-          options: ['Accuracy only', 'Macro-F1 score', 'BLEU-4', 'Perplexity'],
+          question: `Which model or methodological approach is highlighted in the paper's extracted analysis?`,
+          options: [
+            'Random uniform guessing without training',
+            primaryModel,
+            'Manual rule lookup with zero statistical validation',
+            'No model or method was specified',
+          ],
           correctIndex: 1,
-          explanation: 'Macro-F1 weights classes equally, preventing dominant negative social media posts from skewing performance metrics.',
+          explanation: `Extracted from the Methodology analysis of "${cleanTitle}": ${primaryModel}.`,
         },
         {
-          question: 'What is a stated explicit limitation of the dataset evaluated?',
+          question: `Which evaluation metric or limitation is explicitly associated with this study?`,
           options: [
-            'It only evaluated Bengali script text, excluding Romanized Banglish',
-            'It only used synthetic machine-generated text',
-            'It did not run on any GPUs',
-            'It included no native speaker annotations',
+            `${primaryMetric} — with limitation: ${primaryLimitation.slice(0, 95)}`,
+            'Zero limitations and universal zero-shot accuracy across all domains',
+            'Unverified synthetic score with no baseline comparison',
+            'No empirical metrics or constraints exist in the text',
           ],
           correctIndex: 0,
-          explanation: 'Section 7 explicitly notes that Romanized Chittagonian was excluded from the initial corpus.',
+          explanation: `Grounded in extracted evaluation metrics (${primaryMetric}) and stated limitations (${primaryLimitation}).`,
         },
       ];
 
       return NextResponse.json({
         mode,
         paperTitle: paper.title,
+        sourceType: 'deterministic_local_analysis',
         quiz,
       });
     }
 
     if (mode === 'explain_methodology') {
-      const methodologyWalkthrough = `### Detailed Pedagogical Methodology Breakdown: ${paper.title}
+      const steps = analysis?.preprocessing?.length ? analysis.preprocessing : ['Document text/data preparation'];
+      const model = analysis?.model || 'Not explicitly extracted — inspect the Methodology section of the PDF';
+      const dataset = analysis?.dataset || 'Not explicitly extracted';
+      const datasetSize = analysis?.datasetSize || 'Not specified';
+      const setup = analysis?.trainingSetup || 'Review Experimental Setup section for exact training configuration.';
+      const metrics = analysis?.evaluationMetrics?.length
+        ? analysis.evaluationMetrics.join(', ')
+        : 'Not explicitly extracted';
 
-1. **Step 1: Data Ingestion & Dialect Filtering**
-   Raw social media comments are filtered using a curated Chittagonian dialectal n-gram lexicon to discard Standard Bengali and English monologue.
+      const methodologyWalkthrough = `### Methodology Walkthrough: ${cleanTitle}
+*Generated deterministically from extracted paper metadata (${chunks.length} indexed chunks).*
 
-2. **Step 2: Phonetic Subword Regularization**
-   Instead of fixed BPE segmentation, subword sampling applies a dropout parameter (alpha=0.1) across the SentencePiece lattice during training. This forces the transformer to learn representations over varied morpheme segments.
+1. **Dataset & Corpus Scope**
+   - **Dataset**: ${dataset}
+   - **Scale / Sample Size**: ${datasetSize}
 
-3. **Step 3: Transformer Encoder Fine-Tuning**
-   The multilingual backbone (XLM-R / BanglaBERT) is fine-tuned with a linear warmup schedule and weight decay (0.01) to mitigate catastrophic forgetting of cross-lingual representations.
+2. **Preprocessing & Feature Preparation**
+${steps.map((s) => `   - ${s}`).join('\n')}
 
-4. **Step 4: Metric Evaluation**
-   Evaluated with stratified 5-fold cross-validation calculating Macro-F1 across Positive, Negative, and Neutral classes.`;
+3. **Model Architecture & Experimental Setup**
+   - **Architecture**: ${model}
+   - **Configuration**: ${setup}
+
+4. **Evaluation Protocol**
+   - **Reported Metrics**: ${metrics}`;
 
       return NextResponse.json({
         mode,
         paperTitle: paper.title,
+        sourceType: 'deterministic_local_analysis',
         output: methodologyWalkthrough,
       });
     }

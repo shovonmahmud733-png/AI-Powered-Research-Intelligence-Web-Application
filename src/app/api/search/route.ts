@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { scholarlySearch } from '@/lib/scholarly';
 import { db } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth/session';
 
 export async function GET(req: Request) {
   try {
@@ -47,6 +48,17 @@ export async function GET(req: Request) {
       offset,
       projectContext,
     });
+
+    const user = getSessionUser(req, { allowDemoFallback: false });
+    if (user?.id && (query || author || doi)) {
+      db.logActivity({
+        userId: user.id,
+        projectId,
+        type: 'research_search',
+        title: `Searched literature: "${(query || author || doi || '').substring(0, 80)}"`,
+        details: `${result.papers?.length || 0} results returned`,
+      });
+    }
 
     return NextResponse.json(result);
   } catch (err: any) {
