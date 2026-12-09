@@ -47,12 +47,13 @@ export function verifyPasswordResetToken(token: string): TokenPayload | null {
 }
 
 export function getAuthCookieOptions(maxAgeSeconds: number = 7 * 24 * 60 * 60) {
+  const crossSite = process.env.CROSS_SITE_COOKIES === 'true';
   return {
     httpOnly: true,
     path: '/',
     maxAge: maxAgeSeconds,
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: (crossSite ? 'none' : 'lax') as 'none' | 'lax',
+    secure: crossSite || process.env.NODE_ENV === 'production',
   };
 }
 

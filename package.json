@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
+    "start:render": "node scripts/start-render.mjs",
     "lint": "eslint",
     "test": "vitest run --fileParallelism=false",
     "security:check-staged": "node scripts/secret-guard.mjs",

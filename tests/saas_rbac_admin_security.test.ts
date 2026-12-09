@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { db } from '../src/lib/db';
 import { resetRateLimits } from '../src/lib/security/rateLimit';
+import { GET as healthGET } from '../src/app/health/route';
 import { POST as registerPOST } from '../src/app/api/auth/register/route';
 import { POST as loginPOST } from '../src/app/api/auth/login/route';
 import { GET as meGET, PUT as mePUT } from '../src/app/api/auth/me/route';
@@ -543,6 +544,16 @@ describe('Production SaaS RBAC, Admin Panel, Security, IDOR & Persistence Suite'
       }
       expect(got429).toBe(true);
       resetRateLimits();
+    });
+
+    it('exposes /health endpoint with relational database and upload storage status for Render', async () => {
+      const res = await healthGET();
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.status).toBe('ok');
+      expect(body.database.connected).toBe(true);
+      expect(body.uploads).toBeDefined();
+      expect(typeof body.uploads.writable).toBe('boolean');
     });
   });
 });

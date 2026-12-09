@@ -5,6 +5,7 @@ import { extractionAgent } from '@/lib/ai/agents';
 import { Paper, DocumentChunk } from '@/lib/db/types';
 import { getSessionUser } from '@/lib/auth/session';
 import { checkRateLimit } from '@/lib/security/rateLimit';
+import { saveUploadedPdf } from '@/lib/storage/pdfStorage';
 
 export async function POST(req: Request) {
   let activeUserId: string | undefined;
@@ -90,7 +91,8 @@ export async function POST(req: Request) {
 
     const paperId = `paper-upload-${Date.now()}`;
 
-    // 2. Parse PDF
+    // 2. Persist raw PDF binary to durable upload storage (when writable) & Parse PDF
+    saveUploadedPdf(paperId, buffer);
     const parseResult = await parsePdfBuffer(buffer, paperId);
 
     const cleanTitle =

@@ -225,12 +225,25 @@ Live interactive preview is available at https://ai-powered-research-intelligenc
 
 ## Deployment Instructions
 
-This repository is connected to **Vercel** for automatic production deployments from the `main` branch:
+### Existing Frontend (Vercel) + Dedicated Backend (Render)
 
-1. Push verified changes to `origin/main` (or run `npm run sync` / `powershell -File scripts/sync-and-deploy.ps1`).
-2. Vercel automatically builds (`npm run build`) and deploys to `https://ai-powered-research-intelligence-we.vercel.app`.
-3. Configure `JWT_SECRET`, `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, and optional AI provider keys in **Vercel Project Settings → Environment Variables**.
-4. Verify deployment status via `powershell -File scripts/verify-deployment.ps1`.
+This repository supports running the **existing Vercel frontend** (`https://ai-powered-research-intelligence-we.vercel.app`) connected to a dedicated stateful **Render backend** (`render.yaml`) without creating a duplicate Vercel project or changing the production domain:
+
+1. **Deploy the Backend on Render (First)**:
+   - Connect `https://github.com/shovonmahmud733-png/AI-Powered-Research-Intelligence-Web-Application` (`main` branch) to Render using the included [render.yaml](render.yaml) Blueprint (or a Node Web Service).
+   - **Build Command:** `npm ci && npm run build`
+   - **Start Command:** `npm run start:render` (binds `0.0.0.0` on Render's `$PORT`)
+   - **Health Check Endpoint:** `GET /health` (and `GET /api/health`) — verifies SQLite/DB connectivity, persistent upload storage, and service uptime.
+   - **Persistent Storage:** Mount a persistent disk at `/var/data` with `SQLITE_DB_PATH=/var/data/research_platform.sqlite` and `UPLOADS_DIR=/var/data/uploads` so database records and uploaded research PDFs survive redeployments (or provision Render PostgreSQL with `db/migrations/001_postgresql_schema.sql`).
+   - **CORS:** `src/proxy.ts` allows `https://ai-powered-research-intelligence-we.vercel.app` (and any origins listed in `CORS_ALLOWED_ORIGINS`) with credentials enabled.
+2. **Connect the Existing Vercel Frontend to Render (Second)**:
+   - In your **existing Vercel project** (`https://ai-powered-research-intelligence-we.vercel.app`) → **Settings → Environment Variables**, add:
+     - `BACKEND_API_ORIGIN=https://<your-actual-render-service>.onrender.com`
+   - Redeploy the existing Vercel project. `next.config.mjs` automatically proxies `/api/:path*` and `/health` (`beforeFiles` rewrite) from Vercel to Render, keeping `HttpOnly` session cookies same-origin and preserving every frontend route and feature without modifying client code.
+3. **Verify Live Integration**:
+   - Check `https://<your-actual-render-service>.onrender.com/health` (`status: "ok"`, `host: "render"`).
+   - Check `https://ai-powered-research-intelligence-we.vercel.app/api/platform/status` (`backendHost: "render"`).
+   - Run `npm run verify:deploy` after pushes to `main`.
 
 ---
 
