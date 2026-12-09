@@ -11,5 +11,7 @@ export async function GET() {
     maintenanceMode: settings.maintenanceMode,
     announcementBanner: settings.announcementBanner,
     maxUploadSizeMb: settings.maxUploadSizeMb,
+    deploymentCommit: process.env.VERCEL_GIT_COMMIT_SHA || null,
+    deploymentEnv: process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
   });
 }
